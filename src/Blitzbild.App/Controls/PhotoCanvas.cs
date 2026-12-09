@@ -197,7 +197,12 @@ public sealed class PhotoCanvas : Panel
             var zoomActive = Zoom > 1.001;
             _scrollViewer.HorizontalScrollBarVisibility = zoomActive ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
             _scrollViewer.VerticalScrollBarVisibility = zoomActive ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+            if (!zoomActive)
+            {
+                _scrollViewer.Offset = Vector.Zero;
+            }
             UpdateSurfaceLayout(Bounds.Size);
+            _surface.InvalidateMeasure();
             _surface.InvalidateVisual();
         }
     }

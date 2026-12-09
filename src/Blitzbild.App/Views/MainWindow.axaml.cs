@@ -38,6 +38,8 @@ public partial class MainWindow : Window
         ConfigureWindowSurface();
         ActualThemeVariantChanged += (_, _) => ApplySurfaceBrush();
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
+        CurrentDetailPane.AddHandler(PointerWheelChangedEvent, OnZoomPointerWheelChanged, RoutingStrategies.Tunnel);
+        GridScrollViewer.AddHandler(PointerWheelChangedEvent, OnZoomPointerWheelChanged, RoutingStrategies.Tunnel);
 
         PhotoRepeater.AddHandler(DragDrop.DragOverEvent, Tile_DragOver);
         PhotoRepeater.AddHandler(DragDrop.DragLeaveEvent, Tile_DragLeave);
@@ -592,6 +594,29 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (ctrl && !alt)
+        {
+            if (e.Key is Key.Add or Key.OemPlus || e.KeySymbol is "+" or "=")
+            {
+                if (vm.IsCommandEnabled(SheetCommandId.Enlarge))
+                {
+                    vm.ExecuteCommand(SheetCommandId.Enlarge);
+                    e.Handled = true;
+                }
+                return;
+            }
+
+            if (e.Key is Key.Subtract or Key.OemMinus || e.KeySymbol is "-" or "_")
+            {
+                if (vm.IsCommandEnabled(SheetCommandId.Reduce))
+                {
+                    vm.ExecuteCommand(SheetCommandId.Reduce);
+                    e.Handled = true;
+                }
+                return;
+            }
+        }
+
         if (ctrl && !alt && !shift)
         {
             if (e.Key == Key.O)
@@ -1105,14 +1130,21 @@ public partial class MainWindow : Window
         ViewModel?.ResetZoom();
     }
 
-    private void DetailCanvas_PointerWheelChanged(object? sender, PointerWheelEventArgs e)
+    private void OnZoomPointerWheelChanged(object? sender, PointerWheelEventArgs e)
     {
-        if (ViewModel is not { } vm || !vm.IsDetailOpen)
+        if (_modalOpen || ViewModel is not { } vm)
         {
             return;
         }
 
-        if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && Math.Abs(e.Delta.Y) > 0.01)
+        if (!e.KeyModifiers.HasFlag(KeyModifiers.Control) || Math.Abs(e.Delta.Y) <= 0.001)
+        {
+            return;
+        }
+
+        var isDetailWheel = ReferenceEquals(sender, CurrentDetailPane) && vm.IsDetailOpen;
+        var isGridWheel = ReferenceEquals(sender, GridScrollViewer) && !vm.IsDetailOpen && vm.HasFolder;
+        if (isDetailWheel || isGridWheel)
         {
             vm.AdjustScale(e.Delta.Y > 0 ? 1 : -1);
             e.Handled = true;

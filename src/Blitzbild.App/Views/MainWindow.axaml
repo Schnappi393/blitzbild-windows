@@ -837,8 +837,7 @@
           <!-- Current Detail Photo Pane -->
           <Border x:Name="CurrentDetailPane"
                   Background="{StaticResource DetailCanvasBrush}"
-                  DoubleTapped="DetailCanvas_DoubleTapped"
-                  PointerWheelChanged="DetailCanvas_PointerWheelChanged">
+                  DoubleTapped="DetailCanvas_DoubleTapped">
             <ctrl:PhotoCanvas Photo="{Binding DetailPhoto}"
                               MaxPixels="{Binding DetailMaxPixels}"
                               Priority="DetailImmediate"
