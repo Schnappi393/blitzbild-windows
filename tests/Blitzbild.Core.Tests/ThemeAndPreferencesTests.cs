@@ -7,21 +7,28 @@ namespace Blitzbild.Core.Tests;
 public sealed class ThemeAndPreferencesTests
 {
     [Fact]
-    public void PreferencesDefaultToDarkModeAndRoundTripThemes()
+    public void PreferencesDefaultToDarkModeDynamicColorsAndRoundTrip()
     {
         var path = Path.Combine(Path.GetTempPath(), "blitzbild-prefs-" + Guid.NewGuid().ToString("N"), "prefs.json");
         try
         {
             var initial = PreferencesStore.Load(path);
             Assert.Equal(AppThemeMode.Dark, initial.ThemeMode);
+            Assert.True(initial.UseDynamicWindowsColors);
 
             initial.ThemeMode = AppThemeMode.Light;
+            initial.UseDynamicWindowsColors = false;
             PreferencesStore.Save(initial, path);
-            Assert.Equal(AppThemeMode.Light, PreferencesStore.Load(path).ThemeMode);
+            var reloadedLight = PreferencesStore.Load(path);
+            Assert.Equal(AppThemeMode.Light, reloadedLight.ThemeMode);
+            Assert.False(reloadedLight.UseDynamicWindowsColors);
 
             initial.ThemeMode = AppThemeMode.System;
+            initial.UseDynamicWindowsColors = true;
             PreferencesStore.Save(initial, path);
-            Assert.Equal(AppThemeMode.System, PreferencesStore.Load(path).ThemeMode);
+            var reloadedSys = PreferencesStore.Load(path);
+            Assert.Equal(AppThemeMode.System, reloadedSys.ThemeMode);
+            Assert.True(reloadedSys.UseDynamicWindowsColors);
         }
         finally
         {
@@ -31,10 +38,20 @@ public sealed class ThemeAndPreferencesTests
     }
 
     [Fact]
-    public void CommandCatalogFindsDarkModeAndCatalogRecognizesRawAndHeic()
+    public void CommandCatalogFindsGeminiRemovesLegacyProvidersAndRecognizesRawHeic()
     {
-        var matches = SheetCommandCatalog.Filter("Dark Mode", _ => true);
-        Assert.Contains(matches, m => m.Command.Id == SheetCommandId.CycleTheme);
+        var darkMatches = SheetCommandCatalog.Filter("Dark Mode", _ => true);
+        Assert.Contains(darkMatches, m => m.Command.Id == SheetCommandId.CycleTheme);
+
+        var geminiMatches = SheetCommandCatalog.Filter("Gemini", _ => true);
+        Assert.Contains(geminiMatches, m => m.Command.Id == SheetCommandId.GeminiMode);
+
+        Assert.DoesNotContain(SheetCommandCatalog.All, c =>
+            c.Title.Contains("OpenAI", StringComparison.OrdinalIgnoreCase) ||
+            c.Title.Contains("Claude", StringComparison.OrdinalIgnoreCase) ||
+            c.Title.Contains("Ollama", StringComparison.OrdinalIgnoreCase) ||
+            c.Title.Contains("LM Studio", StringComparison.OrdinalIgnoreCase) ||
+            c.Title.Contains("ONNX", StringComparison.OrdinalIgnoreCase));
 
         Assert.True(ImageCatalog.IsRawExtension(".cr3"));
         Assert.True(ImageCatalog.IsRawExtension(".RAF"));

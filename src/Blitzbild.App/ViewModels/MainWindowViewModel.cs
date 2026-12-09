@@ -10,7 +10,6 @@ using Blitzbild.Core.Geometry;
 using Blitzbild.Core.Persistence;
 using Blitzbild.Core.Updates;
 using Blitzbild.Imaging;
-using Blitzbild.Vision;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -30,16 +29,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {
     private readonly AvaloniaBitmapService _bitmapService;
     private readonly IRecycleBinService _recycleBin;
-    private readonly OnnxModelManager _modelManager;
-    private readonly OnnxCompositionAnalyzer _visionAnalyzer;
-    private readonly CompositeImageDecoder _visionDecoder = new();
     private readonly AiSettingsStore _aiSettingsStore;
     private readonly ISecretStore _secretStore;
     private readonly PhotoReviewService _photoReviewService;
 
     private readonly Dictionary<string, int> _rotations = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, VisionCacheEntry> _visionEntries = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<string, int> _visionScores = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, PhotoVerdict> _aiVerdicts = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _markedVariantFileNames = [];
     private readonly AppPreferences _preferences;
@@ -47,29 +41,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private FolderSession? _session;
     private CancellationTokenSource? _scanCts;
     private CancellationTokenSource? _savePrefsCts;
-    private CancellationTokenSource? _visionCts;
     private CancellationTokenSource? _aiReviewCts;
-    private Guid _visionRunToken;
     private Guid _aiRunToken;
     private bool _disposed;
 
     public MainWindowViewModel(
         AvaloniaBitmapService bitmapService,
         IRecycleBinService? recycleBin = null,
-        OnnxModelManager? modelManager = null,
         AiSettingsStore? aiSettingsStore = null,
         ISecretStore? secretStore = null)
     {
         _bitmapService = bitmapService;
         _recycleBin = recycleBin ?? new PlatformRecycleBinService();
-        _modelManager = modelManager ?? new OnnxModelManager();
-        _visionAnalyzer = new OnnxCompositionAnalyzer(_modelManager);
         _aiSettingsStore = aiSettingsStore ?? new AiSettingsStore();
         _secretStore = secretStore ?? new DpapiSecretStore();
         _photoReviewService = new PhotoReviewService();
         _preferences = PreferencesStore.Load();
         _tileWidth = _preferences.TileWidth;
         _themeMode = _preferences.ThemeMode;
+        _useDynamicWindowsColors = _preferences.UseDynamicWindowsColors;
 
         IUpdateService updateService = App.LaunchOptions.SimulateUpdate
             ? new SimulatedUpdateService()
@@ -89,7 +79,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public event Action<PhotoItem>? RequestConfirmDelete;
     public event Action<string>? RequestShowError;
     public event Action<string>? RequestOpenSystemFolder;
-    public Func<OnnxModelManager, Task<ModelSetupChoice>>? PromptModelSetupAsync { get; set; }
     public Func<AiProvider, string, int, int, int, AiReviewScope, Task<AiReviewScope?>>? PromptAiReviewAsync { get; set; }
     public Func<BookDefinition, IReadOnlyList<PhotoItem>, AiProvider, Task<VariantComparisonResult?>>? PromptVariantComparisonAsync { get; set; }
 
@@ -137,8 +126,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(CanMarkActiveVariant))]
     [NotifyPropertyChangedFor(nameof(ActivePickLabel))]
     [NotifyPropertyChangedFor(nameof(ActiveBestLabel))]
-    [NotifyPropertyChangedFor(nameof(ActiveTechnicalSummary))]
-    [NotifyPropertyChangedFor(nameof(HasActiveVisionInfo))]
     [NotifyPropertyChangedFor(nameof(ActiveAiVerdictText))]
     [NotifyPropertyChangedFor(nameof(HasActiveAiVerdict))]
     [NotifyPropertyChangedFor(nameof(ShowZoomHintInDetail))]
@@ -189,22 +176,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsManualModeActive))]
-    [NotifyPropertyChangedFor(nameof(IsRankSort))]
-    [NotifyPropertyChangedFor(nameof(IsNameSort))]
-    [NotifyPropertyChangedFor(nameof(IsBookOrderSort))]
-    [NotifyPropertyChangedFor(nameof(IsManualSequence))]
-    [NotifyPropertyChangedFor(nameof(StatusText))]
-    [NotifyPropertyChangedFor(nameof(ActiveTechnicalSummary))]
-    [NotifyPropertyChangedFor(nameof(HasActiveVisionInfo))]
-    [NotifyPropertyChangedFor(nameof(ShowZoomHintInDetail))]
-    private bool _useLocalVision;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsManualModeActive))]
-    [NotifyPropertyChangedFor(nameof(IsLmStudioActive))]
-    [NotifyPropertyChangedFor(nameof(IsOllamaActive))]
-    [NotifyPropertyChangedFor(nameof(IsOpenAiActive))]
-    [NotifyPropertyChangedFor(nameof(IsClaudeActive))]
+    [NotifyPropertyChangedFor(nameof(IsGeminiActive))]
     [NotifyPropertyChangedFor(nameof(IsRankSort))]
     [NotifyPropertyChangedFor(nameof(IsNameSort))]
     [NotifyPropertyChangedFor(nameof(IsBookOrderSort))]
@@ -216,14 +188,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _isOnlineAiMode;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsLmStudioActive))]
-    [NotifyPropertyChangedFor(nameof(IsOllamaActive))]
-    [NotifyPropertyChangedFor(nameof(IsOpenAiActive))]
-    [NotifyPropertyChangedFor(nameof(IsClaudeActive))]
+    [NotifyPropertyChangedFor(nameof(IsGeminiActive))]
     [NotifyPropertyChangedFor(nameof(AnalysisLabel))]
     [NotifyPropertyChangedFor(nameof(StatusText))]
     [NotifyPropertyChangedFor(nameof(ActiveAiVerdictText))]
-    private AiProvider _activeAiProvider = AiProvider.OpenAi;
+    private AiProvider _activeAiProvider = AiProvider.Gemini;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsRankSort))]
@@ -231,42 +200,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(IsBookOrderSort))]
     [NotifyPropertyChangedFor(nameof(IsManualSequence))]
     private bool _sortByRank;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ActiveTechnicalSummary))]
-    [NotifyPropertyChangedFor(nameof(HasActiveVisionInfo))]
-    [NotifyPropertyChangedFor(nameof(ShowZoomHintInDetail))]
-    private bool _showTechnicalCheck = true;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsAnalysisRunning))]
-    [NotifyPropertyChangedFor(nameof(CanStartAnalysis))]
-    [NotifyPropertyChangedFor(nameof(AnalysisLabel))]
-    [NotifyPropertyChangedFor(nameof(AnalysisCurrentFile))]
-    [NotifyPropertyChangedFor(nameof(AnalysisProgressCounter))]
-    [NotifyPropertyChangedFor(nameof(AnalysisProgressPercent))]
-    [NotifyPropertyChangedFor(nameof(StatusText))]
-    private bool _isVisionRunning;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AnalysisProgressCounter))]
-    [NotifyPropertyChangedFor(nameof(AnalysisProgressPercent))]
-    private int _visionProcessed;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AnalysisProgressCounter))]
-    [NotifyPropertyChangedFor(nameof(AnalysisProgressPercent))]
-    private int _visionTotal;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AnalysisCurrentFile))]
-    private string _visionCurrentFile = string.Empty;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(VisionModeLabel))]
-    [NotifyPropertyChangedFor(nameof(AnalysisLabel))]
-    [NotifyPropertyChangedFor(nameof(StatusText))]
-    private bool _usedOnnxInLastRun;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsAnalysisRunning))]
@@ -351,6 +284,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(ThemeTooltip))]
     private AppThemeMode _themeMode = AppThemeMode.Dark;
 
+    [ObservableProperty]
+    private bool _useDynamicWindowsColors = true;
+
     public bool IsDarkThemeMode => ThemeMode == AppThemeMode.Dark;
     public bool IsLightThemeMode => ThemeMode == AppThemeMode.Light;
     public bool IsSystemThemeMode => ThemeMode == AppThemeMode.System;
@@ -370,36 +306,24 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public bool HasRejected => RejectedCount > 0;
     public bool HasBookGoal => !string.IsNullOrWhiteSpace(ActiveBookGoal);
     public bool HasExportFolder => !string.IsNullOrEmpty(LastExportFolder) && Directory.Exists(LastExportFolder);
-    public bool IsAnalysisRunning => IsVisionRunning || IsAiReviewRunning;
+    public bool IsAnalysisRunning => IsAiReviewRunning;
     public bool CanStartAnalysis => HasFolder && !IsAnalysisRunning;
 
-    public bool IsManualModeActive => !IsOnlineAiMode && !UseLocalVision;
-    public bool IsLmStudioActive => IsOnlineAiMode && ActiveAiProvider == AiProvider.LmStudio;
-    public bool IsOllamaActive => IsOnlineAiMode && ActiveAiProvider == AiProvider.Ollama;
-    public bool IsOpenAiActive => IsOnlineAiMode && ActiveAiProvider == AiProvider.OpenAi;
-    public bool IsClaudeActive => IsOnlineAiMode && ActiveAiProvider == AiProvider.Claude;
+    public bool IsManualModeActive => !IsOnlineAiMode;
+    public bool IsGeminiActive => IsOnlineAiMode;
 
     public bool IsManualSequence => ShowSelectionOnly && UseBookOrder && !SortByRank;
-    public bool IsRankSort => SortByRank && (UseLocalVision || IsOnlineAiMode);
+    public bool IsRankSort => SortByRank && IsOnlineAiMode;
     public bool IsBookOrderSort => IsManualSequence;
     public bool IsNameSort => !IsBookOrderSort && !IsRankSort;
     public bool CanExport => PickCount > 0 && !IsExporting;
-    public string ExportButtonLabel => IsExporting ? "Kopiert …" : "Auswahl in neuen Ordner";
-    public string VisionModeLabel => UsedOnnxInLastRun ? "Lokale KI (ONNX)" : "Lokale KI (Geometrie)";
+    public string ExportButtonLabel => IsExporting ? "Kopiert …" : "Auswahl exportieren";
 
-    public string AnalysisLabel => IsAiReviewRunning ? ActiveAiProvider.DisplayName() : VisionModeLabel;
-    public string AnalysisCurrentFile => IsAiReviewRunning ? AiCurrentFile : VisionCurrentFile;
-    public string AnalysisProgressCounter => IsAiReviewRunning
-        ? $"{AiProcessed} von {AiTotal}"
-        : $"{VisionProcessed} von {VisionTotal}";
-    public double AnalysisProgressPercent
-    {
-        get
-        {
-            var (done, total) = IsAiReviewRunning ? (AiProcessed, AiTotal) : (VisionProcessed, VisionTotal);
-            return total <= 0 ? 0.0 : Math.Clamp(100.0 * done / total, 0.0, 100.0);
-        }
-    }
+    public string AnalysisLabel => ActiveAiProvider.DisplayName();
+    public string AnalysisCurrentFile => AiCurrentFile;
+    public string AnalysisProgressCounter => $"{AiProcessed} von {AiTotal}";
+    public double AnalysisProgressPercent =>
+        AiTotal <= 0 ? 0.0 : Math.Clamp(100.0 * AiProcessed / AiTotal, 0.0, 100.0);
 
     public string CompareVariantsLabel => $"Vergleichen ({MarkedVariantCount})";
     public bool CanMarkActiveVariant => ActivePhoto is not null && _session?.IsProtected(ActivePhoto.FileName) != true;
@@ -480,43 +404,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
-    public bool HasActiveVisionInfo =>
-        !HasActiveAiVerdict &&
-        UseLocalVision &&
-        ActivePhoto is not null &&
-        _session is not null &&
-        !_session.IsProtected(ActivePhoto.FileName) &&
-        (_visionScores.ContainsKey(ActivePhoto.FileName) || _visionEntries.ContainsKey(ActivePhoto.FileName));
-
-    public string ActiveTechnicalSummary
-    {
-        get
-        {
-            if (!HasActiveVisionInfo || ActivePhoto is null)
-            {
-                return string.Empty;
-            }
-
-            var parts = new List<string>(3);
-            if (_visionScores.TryGetValue(ActivePhoto.FileName, out var score))
-            {
-                parts.Add($"Komposition {score}/100");
-            }
-
-            if (ShowTechnicalCheck && _visionEntries.TryGetValue(ActivePhoto.FileName, out var entry))
-            {
-                var sharpLabel = entry.Technical.IsSoft
-                    ? $"Unscharf ({entry.Technical.SharpnessScore:0})"
-                    : $"Schärfe {entry.Technical.SharpnessScore:0}";
-                parts.Add(sharpLabel);
-                parts.Add($"Belichtung: {FormatExposure(entry.Technical.Exposure)}");
-            }
-
-            return string.Join(" · ", parts);
-        }
-    }
-
-    public bool ShowZoomHintInDetail => !HasActiveAiVerdict && !HasActiveVisionInfo;
+    public bool ShowZoomHintInDetail => !HasActiveAiVerdict;
 
     public string EmptyStateTitle =>
         ShowSelectionOnly ? "Deine Fotobuchauswahl" : "Keine unterstützten Bilder";
@@ -555,26 +443,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             if (IsAiReviewRunning)
             {
-                return $"{ActiveAiProvider.DisplayName()} · {AiProcessed} von {AiTotal} bewertet";
-            }
-
-            if (IsVisionRunning)
-            {
-                return $"{VisionModeLabel} · {VisionProcessed} von {VisionTotal}";
+                return $"Gemini · {AiProcessed} von {AiTotal} bewertet";
             }
 
             if (IsOnlineAiMode)
             {
-                var loc = ActiveAiProvider.IsLocal() ? "Lokal" : "Cloud";
-                return $"{loc} · {ActiveAiProvider.DisplayName()} · {_aiVerdicts.Count} bewertet · {PickCount} ausgewählt";
+                return $"Gemini · {_aiVerdicts.Count} bewertet · {PickCount} ausgewählt";
             }
 
-            if (UseLocalVision)
-            {
-                return $"{VisionModeLabel} · {_visionScores.Count} von {_session?.AllPhotos.Count ?? 0} bewertet · {PickCount} ausgewählt";
-            }
-
-            return $"Lokal · ohne KI · {VisibleCount} sichtbar · {PickCount} ausgewählt";
+            return $"{VisibleCount} Bilder · {PickCount} ausgewählt";
         }
     }
 
@@ -662,10 +539,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         SheetCommandId.AllPhotos or SheetCommandId.PickedPhotos or SheetCommandId.ToggleSelection
             or SheetCommandId.SortByName or SheetCommandId.SortByRank => HasFolder,
         SheetCommandId.SortByBookOrder => HasFolder && ShowSelectionOnly,
-        SheetCommandId.ManualMode or SheetCommandId.LocalVisionMode
-            or SheetCommandId.LmStudioMode or SheetCommandId.OpenAiMode
-            or SheetCommandId.ClaudeMode or SheetCommandId.OllamaMode => CanStartAnalysis,
-        SheetCommandId.ToggleTechnicalCheck => HasFolder,
+        SheetCommandId.ManualMode or SheetCommandId.GeminiMode => CanStartAnalysis,
         _ => true
     };
 
@@ -768,23 +642,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             case SheetCommandId.ManualMode:
                 SetManualMode();
                 break;
-            case SheetCommandId.LocalVisionMode:
-                _ = ActivateLocalVisionAsync();
-                break;
-            case SheetCommandId.LmStudioMode:
-                _ = BeginAiReviewAsync(AiProvider.LmStudio);
-                break;
-            case SheetCommandId.OpenAiMode:
-                _ = BeginAiReviewAsync(AiProvider.OpenAi);
-                break;
-            case SheetCommandId.ClaudeMode:
-                _ = BeginAiReviewAsync(AiProvider.Claude);
-                break;
-            case SheetCommandId.OllamaMode:
-                _ = BeginAiReviewAsync(AiProvider.Ollama);
-                break;
-            case SheetCommandId.ToggleTechnicalCheck:
-                ToggleTechnicalCheck();
+            case SheetCommandId.GeminiMode:
+                _ = BeginGeminiReviewAsync();
                 break;
             case SheetCommandId.Book:
                 OpenBookEditor();
@@ -811,7 +670,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public void OpenCommandPalette() => RequestOpenCommandPalette?.Invoke();
 
     [RelayCommand]
-    public void OpenSettings() => RequestOpenSettings?.Invoke(IsOnlineAiMode ? ActiveAiProvider : AiProvider.OpenAi);
+    public void OpenSettings() => RequestOpenSettings?.Invoke(AiProvider.Gemini);
 
     [RelayCommand]
     public void CycleTheme()
@@ -829,7 +688,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         ThemeMode = mode;
         _preferences.ThemeMode = mode;
-        App.ApplyTheme(mode);
+        App.ApplyAppearance(mode, UseDynamicWindowsColors);
+        SchedulePreferencesSave();
+    }
+
+    public void SetDynamicWindowsColors(bool enabled)
+    {
+        UseDynamicWindowsColors = enabled;
+        _preferences.UseDynamicWindowsColors = enabled;
+        App.ApplyAppearance(ThemeMode, enabled);
         SchedulePreferencesSave();
     }
 
@@ -863,57 +730,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         SaveFolderState();
 
         IsOnlineAiMode = false;
-        UseLocalVision = false;
         SortByRank = false;
-        _visionEntries.Clear();
-        _visionScores.Clear();
         _aiVerdicts.Clear();
         RebuildVisibleItems(preferredFileName: ActivePhoto?.FileName);
     }
 
     [RelayCommand]
-    public async Task ActivateLocalVisionAsync()
-    {
-        if (_session is null || IsAnalysisRunning)
-        {
-            return;
-        }
-
-        var allowOnnx = _modelManager.AreAllModelsPresent();
-        if (!allowOnnx && PromptModelSetupAsync is not null)
-        {
-            var choice = await PromptModelSetupAsync(_modelManager);
-            if (choice == ModelSetupChoice.Cancel)
-            {
-                return;
-            }
-
-            allowOnnx = choice == ModelSetupChoice.UseOnnx && _modelManager.AreAllModelsPresent();
-        }
-
-        _session.ActiveBookState.UseVision = true;
-        SaveFolderState();
-
-        IsOnlineAiMode = false;
-        UseLocalVision = true;
-        UseBookOrder = false;
-        SortByRank = true;
-        RebuildVisibleItems(preferredFileName: ActivePhoto?.FileName);
-
-        await RunLocalVisionAnalysisAsync(allowOnnx);
-    }
-
-    [RelayCommand]
-    public Task BeginLmStudioReviewAsync() => BeginAiReviewAsync(AiProvider.LmStudio);
-
-    [RelayCommand]
-    public Task BeginOllamaReviewAsync() => BeginAiReviewAsync(AiProvider.Ollama);
-
-    [RelayCommand]
-    public Task BeginOpenAiReviewAsync() => BeginAiReviewAsync(AiProvider.OpenAi);
-
-    [RelayCommand]
-    public Task BeginClaudeReviewAsync() => BeginAiReviewAsync(AiProvider.Claude);
+    public Task BeginGeminiReviewAsync() => BeginAiReviewAsync(AiProvider.Gemini);
 
     public async Task BeginAiReviewAsync(AiProvider provider)
     {
@@ -972,7 +795,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        StopVisionAnalysis();
         if (!IsOnlineAiMode || ActiveAiProvider != provider)
         {
             _aiVerdicts.Clear();
@@ -994,9 +816,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (!UseLocalVision && !IsOnlineAiMode)
+        if (!IsOnlineAiMode)
         {
-            await ActivateLocalVisionAsync();
+            await BeginGeminiReviewAsync();
             return;
         }
 
@@ -1032,26 +854,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    public void ToggleTechnicalCheck()
-    {
-        ShowTechnicalCheck = !ShowTechnicalCheck;
-        SyncSessionMetadataToTiles();
-    }
-
-    [RelayCommand]
     public void StopAnalysis()
     {
-        StopVisionAnalysis();
         StopAiReview();
-    }
-
-    private void StopVisionAnalysis()
-    {
-        _visionRunToken = Guid.NewGuid();
-        _visionCts?.Cancel();
-        _visionCts?.Dispose();
-        _visionCts = null;
-        IsVisionRunning = false;
     }
 
     private void StopAiReview()
@@ -1107,8 +912,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var initialProvider = IsOnlineAiMode ? ActiveAiProvider : AiProvider.LmStudio;
-        var result = await PromptVariantComparisonAsync(_session.ActiveBook, variantPhotos, initialProvider);
+        var result = await PromptVariantComparisonAsync(_session.ActiveBook, variantPhotos, AiProvider.Gemini);
         if (result is null)
         {
             return;
@@ -1275,11 +1079,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         SaveFolderState();
         RebuildVisibleItems(preferredFileName: !ShowSelectionOnly ? restored.FileName : ActivePhoto?.FileName);
 
-        if (UseLocalVision && !IsOnlineAiMode)
-        {
-            _ = RunLocalVisionAnalysisAsync(_modelManager.AreAllModelsPresent());
-        }
-
         if (!ShowSelectionOnly && CursorIndex >= 0)
         {
             CursorPinnedByKeyboard?.Invoke(CursorIndex);
@@ -1429,8 +1228,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         if (_session.IsProtected(photo.FileName))
         {
-            _visionEntries.Remove(photo.FileName);
-            _visionScores.Remove(photo.FileName);
             _aiVerdicts.Remove(photo.FileName);
             PruneMarkedVariants();
         }
@@ -1438,12 +1235,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (IsOnlineAiMode)
         {
             RebuildVisibleItems(preferredFileName: ActivePhoto?.FileName);
-        }
-        else if (UseLocalVision)
-        {
-            RecomputeVisionScores();
-            RebuildVisibleItems(preferredFileName: ActivePhoto?.FileName);
-            _ = RunLocalVisionAnalysisAsync(_modelManager.AreAllModelsPresent());
         }
         else
         {
@@ -1501,16 +1292,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         _session.RemoveDeletedPhoto(photo.FileName);
-        _visionEntries.Remove(photo.FileName);
-        _visionScores.Remove(photo.FileName);
         _aiVerdicts.Remove(photo.FileName);
         PruneMarkedVariants();
         SaveFolderState();
-
-        if (UseLocalVision)
-        {
-            RecomputeVisionScores();
-        }
 
         var preferred = oldIndex == CursorIndex ? null : ActivePhoto?.FileName;
         RebuildVisibleItems(preferredFileName: preferred, fallbackIndex: oldIndex >= 0 ? oldIndex : CursorIndex);
@@ -1572,8 +1356,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (!string.Equals(previousId, _session.ActiveBook.Id, StringComparison.Ordinal))
         {
             StopAnalysis();
-            _visionEntries.Clear();
-            _visionScores.Clear();
             _aiVerdicts.Clear();
             _markedVariantFileNames.Clear();
             IsDetailOpen = false;
@@ -1582,14 +1364,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ShowSelectionOnly = false;
             UseBookOrder = true;
             IsOnlineAiMode = false;
-            UseLocalVision = _session.ActiveBookState.UseVision;
-            SortByRank = UseLocalVision;
+            SortByRank = false;
             RebuildVisibleItems();
-
-            if (UseLocalVision)
-            {
-                _ = RunLocalVisionAnalysisAsync(_modelManager.AreAllModelsPresent());
-            }
         }
         else
         {
@@ -1794,8 +1570,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _scanCts = cts;
 
         StopAnalysis();
-        _visionEntries.Clear();
-        _visionScores.Clear();
         _aiVerdicts.Clear();
         _markedVariantFileNames.Clear();
 
@@ -1805,7 +1579,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ShowSelectionOnly = false;
         UseBookOrder = true;
         IsOnlineAiMode = false;
-        UseLocalVision = false;
         SortByRank = false;
         _rotations.Clear();
         _bitmapService.Clear();
@@ -1843,8 +1616,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
 
             _session = new FolderSession(folderPath, result.photos, result.state);
-            UseLocalVision = _session.ActiveBookState.UseVision;
-            SortByRank = UseLocalVision;
+            SortByRank = false;
             RebuildVisibleItems();
 
             if (Items.Count > 0)
@@ -1855,11 +1627,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             _preferences.LastImageFolder = folderPath;
             SchedulePreferencesSave();
-
-            if (UseLocalVision)
-            {
-                _ = RunLocalVisionAnalysisAsync(_modelManager.AreAllModelsPresent());
-            }
         }
         catch (OperationCanceledException)
         {
@@ -1992,164 +1759,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task RunLocalVisionAnalysisAsync(bool allowOnnx)
-    {
-        if (_session is null)
-        {
-            return;
-        }
-
-        StopVisionAnalysis();
-
-        var session = _session;
-        var folderPath = session.FolderPath;
-        var photos = session.AllPhotos.ToList();
-        var protectedNames = new HashSet<string>(session.State.ProtectedNames, StringComparer.OrdinalIgnoreCase);
-        var rejectedNames = new HashSet<string>(session.ActiveBookState.Rejected, StringComparer.OrdinalIgnoreCase);
-
-        var token = Guid.NewGuid();
-        _visionRunToken = token;
-        var cts = new CancellationTokenSource();
-        _visionCts = cts;
-
-        UsedOnnxInLastRun = allowOnnx && _modelManager.AreAllModelsPresent();
-        VisionProcessed = 0;
-        VisionTotal = photos.Count;
-        VisionCurrentFile = string.Empty;
-        IsVisionRunning = true;
-
-        var progress = new Progress<(int Done, string FileName)>(p =>
-        {
-            if (_visionRunToken == token && !cts.IsCancellationRequested)
-            {
-                VisionProcessed = p.Done;
-                VisionCurrentFile = p.FileName;
-                OnPropertyChanged(nameof(StatusText));
-            }
-        });
-
-        try
-        {
-            var result = await Task.Run(() =>
-            {
-                var cachedEntries = VisionCacheStore.Load(folderPath);
-                var updatedCache = new Dictionary<string, VisionCacheEntry>(cachedEntries, StringComparer.OrdinalIgnoreCase);
-                var activeEntries = new Dictionary<string, VisionCacheEntry>(StringComparer.OrdinalIgnoreCase);
-
-                for (var i = 0; i < photos.Count; i++)
-                {
-                    cts.Token.ThrowIfCancellationRequested();
-                    var photo = photos[i];
-
-                    if (!protectedNames.Contains(photo.FileName) && !rejectedNames.Contains(photo.FileName))
-                    {
-                        if (cachedEntries.TryGetValue(photo.FileName, out var cached) &&
-                            cached.ModifiedTicksUtc == photo.LastWriteTimeUtc.Ticks &&
-                            cached.FileSize == photo.FileSize &&
-                            (!allowOnnx || cached.UsedOnnx))
-                        {
-                            activeEntries[photo.FileName] = cached;
-                        }
-                        else
-                        {
-                            var decoded = _visionDecoder.Decode(photo.FullPath, 768, cts.Token);
-                            if (decoded is not null)
-                            {
-                                var analysis = _visionAnalyzer.Analyze(decoded, allowOnnx, cts.Token);
-                                var entry = new VisionCacheEntry(
-                                    photo.LastWriteTimeUtc.Ticks,
-                                    photo.FileSize,
-                                    analysis.UsedOnnx,
-                                    analysis.Metrics,
-                                    analysis.Technical);
-                                activeEntries[photo.FileName] = entry;
-                                updatedCache[photo.FileName] = entry;
-                            }
-                        }
-                    }
-
-                    if (photos.Count <= 32 || i % 4 == 0 || i == photos.Count - 1)
-                    {
-                        ((IProgress<(int, string)>)progress).Report((i + 1, photo.FileName));
-                    }
-                }
-
-                cts.Token.ThrowIfCancellationRequested();
-                VisionCacheStore.Save(folderPath, updatedCache);
-
-                var scoreInputs = activeEntries.ToDictionary(
-                    kv => kv.Key,
-                    kv => kv.Value.Metrics,
-                    StringComparer.OrdinalIgnoreCase);
-                var scores = PercentileRanker.ComputeScores(scoreInputs);
-                var anyOnnx = activeEntries.Values.Any(v => v.UsedOnnx);
-                return (activeEntries, scores, anyOnnx);
-            }, cts.Token);
-
-            if (_visionRunToken != token || cts.IsCancellationRequested)
-            {
-                return;
-            }
-
-            _visionEntries.Clear();
-            foreach (var (k, v) in result.activeEntries)
-            {
-                _visionEntries[k] = v;
-            }
-
-            _visionScores.Clear();
-            foreach (var (k, s) in result.scores)
-            {
-                _visionScores[k] = s;
-            }
-
-            UsedOnnxInLastRun = result.anyOnnx || (allowOnnx && _modelManager.AreAllModelsPresent());
-            VisionProcessed = photos.Count;
-            IsVisionRunning = false;
-            RebuildVisibleItems(preferredFileName: ActivePhoto?.FileName);
-        }
-        catch (OperationCanceledException)
-        {
-            if (_visionRunToken == token)
-            {
-                IsVisionRunning = false;
-            }
-        }
-        catch (Exception ex)
-        {
-            if (_visionRunToken == token)
-            {
-                IsVisionRunning = false;
-                RequestShowError?.Invoke($"Lokale Bildanalyse fehlgeschlagen: {ex.Message}");
-            }
-        }
-    }
-
-    private void RecomputeVisionScores()
-    {
-        if (_session is null)
-        {
-            return;
-        }
-
-        var visibleInputs = new Dictionary<string, CompositionMetrics>(StringComparer.OrdinalIgnoreCase);
-        foreach (var photo in _session.GetVisiblePhotos())
-        {
-            if (!_session.IsProtected(photo.FileName) &&
-                _visionEntries.TryGetValue(photo.FileName, out var entry))
-            {
-                visibleInputs[photo.FileName] = entry.Metrics;
-            }
-        }
-
-        var scores = PercentileRanker.ComputeScores(visibleInputs);
-        _visionScores.Clear();
-        foreach (var (k, s) in scores)
-        {
-            _visionScores[k] = s;
-        }
-    }
-
     private IReadOnlyList<PhotoItem> GetAllowedPhotos(IReadOnlyList<PhotoItem> photos)
     {
         if (_session is null)
@@ -2242,7 +1851,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var guide = Guide;
         var manualSeq = IsManualSequence;
         var totalPicks = pickedInOrder.Count;
-        var showScore = (UseLocalVision || IsOnlineAiMode) && SortByRank && !manualSeq;
+        var showScore = IsOnlineAiMode && SortByRank && !manualSeq;
 
         for (var i = 0; i < activeList.Count; i++)
         {
@@ -2304,8 +1913,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         OnPropertyChanged(nameof(IsGridVisible));
         OnPropertyChanged(nameof(StatusText));
-        OnPropertyChanged(nameof(ActiveTechnicalSummary));
-        OnPropertyChanged(nameof(HasActiveVisionInfo));
         OnPropertyChanged(nameof(ActiveAiVerdictText));
         OnPropertyChanged(nameof(HasActiveAiVerdict));
         OnPropertyChanged(nameof(ShowZoomHintInDetail));
@@ -2322,7 +1929,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var variantSet = new HashSet<string>(_markedVariantFileNames, StringComparer.OrdinalIgnoreCase);
         var manualSeq = IsManualSequence;
         var totalPicks = _session.GetPickedPhotos(bookOrder: true).Count;
-        var showScore = (UseLocalVision || IsOnlineAiMode) && SortByRank && !manualSeq;
+        var showScore = IsOnlineAiMode && SortByRank && !manualSeq;
 
         foreach (var tile in Items)
         {
@@ -2354,42 +1961,24 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             return _aiVerdicts.TryGetValue(fileName, out var verdict) ? verdict.Score : null;
         }
 
-        if (UseLocalVision)
-        {
-            return _visionScores.TryGetValue(fileName, out var score) ? score : null;
-        }
-
         return null;
     }
 
     private void ApplyScoreAndTechnicalToTile(PhotoTileViewModel tile, bool showScore)
     {
-        if (tile.IsProtected || (!UseLocalVision && !IsOnlineAiMode))
+        tile.ShowSoftBadge = false;
+        tile.ShowExposureBadge = false;
+        tile.TechnicalTooltip = string.Empty;
+
+        if (tile.IsProtected || !IsOnlineAiMode)
         {
             tile.Score = null;
             tile.ShowScore = false;
-            tile.ShowSoftBadge = false;
-            tile.ShowExposureBadge = false;
-            tile.TechnicalTooltip = string.Empty;
             return;
         }
 
         tile.Score = GetScoreForPhoto(tile.Photo.FileName);
         tile.ShowScore = showScore && tile.Score.HasValue;
-
-        if (!IsOnlineAiMode && ShowTechnicalCheck && _visionEntries.TryGetValue(tile.Photo.FileName, out var entry))
-        {
-            tile.ShowSoftBadge = entry.Technical.IsSoft;
-            tile.ShowExposureBadge = entry.Technical.Exposure != ExposureStatus.Ok;
-            tile.TechnicalTooltip =
-                $"Schärfe: {entry.Technical.SharpnessScore:0}/100 ({(entry.Technical.IsSoft ? "Unscharf" : "Scharf")}) · Belichtung: {FormatExposure(entry.Technical.Exposure)}";
-        }
-        else
-        {
-            tile.ShowSoftBadge = false;
-            tile.ShowExposureBadge = false;
-            tile.TechnicalTooltip = string.Empty;
-        }
     }
 
     private void SyncSessionCounters()
@@ -2417,8 +2006,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ActivePickLabel));
         OnPropertyChanged(nameof(ActiveBestLabel));
         OnPropertyChanged(nameof(StatusText));
-        OnPropertyChanged(nameof(ActiveTechnicalSummary));
-        OnPropertyChanged(nameof(HasActiveVisionInfo));
         OnPropertyChanged(nameof(ActiveAiVerdictText));
         OnPropertyChanged(nameof(HasActiveAiVerdict));
         OnPropertyChanged(nameof(ShowZoomHintInDetail));
@@ -2428,15 +2015,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             IsComparingWithBest = false;
         }
     }
-
-    private static string FormatExposure(ExposureStatus status) => status switch
-    {
-        ExposureStatus.Ok => "OK",
-        ExposureStatus.Underexposed => "Unterbelichtet",
-        ExposureStatus.Overexposed => "Überbelichtet",
-        ExposureStatus.HighContrastClipping => "Lichter/Tiefen beschnitten",
-        _ => "OK"
-    };
 
     private int FindTileIndex(string fullPath)
     {
@@ -2501,6 +2079,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             LastImageFolder = _preferences.LastImageFolder,
             TileWidth = _preferences.TileWidth,
             ThemeMode = _preferences.ThemeMode,
+            UseDynamicWindowsColors = _preferences.UseDynamicWindowsColors,
             AutoCheckUpdates = _preferences.AutoCheckUpdates,
             SkippedUpdateVersion = _preferences.SkippedUpdateVersion
         };
@@ -2541,7 +2120,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _scanCts?.Dispose();
         _savePrefsCts?.Cancel();
         _savePrefsCts?.Dispose();
-        _visionAnalyzer.Dispose();
         _photoReviewService.Dispose();
         Updater.Dispose();
     }

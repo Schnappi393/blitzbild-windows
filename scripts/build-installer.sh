@@ -13,7 +13,8 @@ INNO_URL="https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innoset
 INNO_DIR="${INNO_DIR:-$HOME/.local/share/inno-setup}"
 
 NO_BUILD=false
-APP_VERSION="1.0.1"
+APP_VERSION="$(sed -n 's/.*<Version>\(.*\)<\/Version>.*/\1/p' "$ROOT/src/Blitzbild.App/Blitzbild.App.csproj" | head -n1)"
+APP_VERSION="${APP_VERSION:-1.1.0}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -22,7 +23,7 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --version)
-      APP_VERSION="${2:?--version benötigt eine Versionsnummer (z. B. 1.0.1)}"
+      APP_VERSION="${2:?--version benötigt eine Versionsnummer (z. B. 1.1.0)}"
       shift 2
       ;;
     --version=*)

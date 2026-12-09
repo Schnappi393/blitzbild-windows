@@ -4,12 +4,9 @@ namespace Blitzbild.Ai;
 
 public sealed class AiSettings
 {
-    public const string DefaultLmStudioUrl = "http://127.0.0.1:1234";
-    public const string DefaultOllamaUrl = "http://127.0.0.1:11434";
+    public const string DefaultGeminiBaseUrl = "https://generativelanguage.googleapis.com";
 
     public Dictionary<string, string> Models { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-    public string LmStudioBaseUrl { get; set; } = DefaultLmStudioUrl;
-    public string OllamaBaseUrl { get; set; } = DefaultOllamaUrl;
 
     public string GetModel(AiProvider provider)
     {
@@ -35,40 +32,12 @@ public sealed class AiSettings
         }
     }
 
-    public string GetBaseUrl(AiProvider provider) => provider switch
-    {
-        AiProvider.OpenAi => "https://api.openai.com",
-        AiProvider.Claude => "https://api.anthropic.com",
-        AiProvider.LmStudio => NormalizeBaseUrl(LmStudioBaseUrl, DefaultLmStudioUrl),
-        AiProvider.Ollama => NormalizeBaseUrl(OllamaBaseUrl, DefaultOllamaUrl),
-        _ => string.Empty
-    };
+    public string GetBaseUrl(AiProvider provider) => DefaultGeminiBaseUrl;
 
-    public void SetBaseUrl(AiProvider provider, string? url)
+    public string GetCompletionEndpoint(AiProvider provider, string? model = null)
     {
-        if (provider == AiProvider.LmStudio)
-        {
-            LmStudioBaseUrl = NormalizeBaseUrl(url, DefaultLmStudioUrl);
-        }
-        else if (provider == AiProvider.Ollama)
-        {
-            OllamaBaseUrl = NormalizeBaseUrl(url, DefaultOllamaUrl);
-        }
-    }
-
-    public string GetCompletionEndpoint(AiProvider provider) => provider switch
-    {
-        AiProvider.OpenAi => "https://api.openai.com/v1/responses",
-        AiProvider.Claude => "https://api.anthropic.com/v1/messages",
-        AiProvider.LmStudio => $"{GetBaseUrl(AiProvider.LmStudio)}/v1/chat/completions",
-        AiProvider.Ollama => $"{GetBaseUrl(AiProvider.Ollama)}/v1/chat/completions",
-        _ => throw new ArgumentOutOfRangeException(nameof(provider))
-    };
-
-    private static string NormalizeBaseUrl(string? raw, string fallback)
-    {
-        var trimmed = raw?.Trim().TrimEnd('/');
-        return string.IsNullOrEmpty(trimmed) ? fallback : trimmed;
+        var resolvedModel = string.IsNullOrWhiteSpace(model) ? GetModel(provider) : model.Trim();
+        return $"{DefaultGeminiBaseUrl}/v1beta/models/{Uri.EscapeDataString(resolvedModel)}:generateContent";
     }
 }
 

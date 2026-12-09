@@ -8,11 +8,11 @@ using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using Blitzbild.Ai;
+using Blitzbild.App.Services;
 using Blitzbild.App.ViewModels;
 using Blitzbild.Core.Books;
 using Blitzbild.Core.Commands;
 using Blitzbild.Core.Files;
-using Blitzbild.Vision;
 
 namespace Blitzbild.App.Views;
 
@@ -37,6 +37,8 @@ public partial class MainWindow : Window
 
         ConfigureWindowSurface();
         ActualThemeVariantChanged += (_, _) => ApplySurfaceBrush();
+        DynamicThemeService.PaletteChanged += ApplySurfaceBrush;
+        Closed += (_, _) => DynamicThemeService.PaletteChanged -= ApplySurfaceBrush;
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
         CurrentDetailPane.AddHandler(PointerWheelChangedEvent, OnZoomPointerWheelChanged, RoutingStrategies.Tunnel);
         GridScrollViewer.AddHandler(PointerWheelChangedEvent, OnZoomPointerWheelChanged, RoutingStrategies.Tunnel);
@@ -97,7 +99,6 @@ public partial class MainWindow : Window
         vm.RequestConfirmDelete += async photo => await ConfirmAndDeleteAsync(photo);
         vm.RequestShowError += async message => await ShowErrorAsync(message);
         vm.RequestOpenSystemFolder += OpenSystemFolder;
-        vm.PromptModelSetupAsync = ShowModelSetupDialogAsync;
         vm.PromptAiReviewAsync = ShowAiReviewConfirmAsync;
         vm.PromptVariantComparisonAsync = ShowVariantComparisonAsync;
         vm.Updater.RequestOpenUrl += OpenExternalUrl;
@@ -279,6 +280,8 @@ public partial class MainWindow : Window
                 initialProvider,
                 vm.ThemeMode,
                 vm.SetThemeMode,
+                vm.UseDynamicWindowsColors,
+                vm.SetDynamicWindowsColors,
                 vm.Updater);
             await dialog.ShowDialog(this);
         }
@@ -330,26 +333,6 @@ public partial class MainWindow : Window
         {
             var dialog = new VariantComparisonWindow(book, photos, vm.AiSettingsStore, vm.SecretStore, initialProvider);
             return await dialog.ShowDialog<VariantComparisonResult?>(this);
-        }
-        finally
-        {
-            _modalOpen = false;
-            Focus();
-        }
-    }
-
-    private async Task<ModelSetupChoice> ShowModelSetupDialogAsync(OnnxModelManager manager)
-    {
-        if (_modalOpen)
-        {
-            return ModelSetupChoice.Cancel;
-        }
-
-        _modalOpen = true;
-        try
-        {
-            var dialog = new ModelDownloadDialogWindow(manager);
-            return await dialog.ShowDialog<ModelSetupChoice>(this);
         }
         finally
         {
@@ -639,48 +622,16 @@ public partial class MainWindow : Window
             }
             else if (e.Key is Key.D1 or Key.NumPad1)
             {
-                if (vm.IsCommandEnabled(SheetCommandId.LocalVisionMode))
+                if (vm.IsCommandEnabled(SheetCommandId.GeminiMode))
                 {
-                    vm.ExecuteCommand(SheetCommandId.LocalVisionMode);
-                    e.Handled = true;
-                }
-            }
-            else if (e.Key is Key.D2 or Key.NumPad2)
-            {
-                if (vm.IsCommandEnabled(SheetCommandId.LmStudioMode))
-                {
-                    vm.ExecuteCommand(SheetCommandId.LmStudioMode);
-                    e.Handled = true;
-                }
-            }
-            else if (e.Key is Key.D3 or Key.NumPad3)
-            {
-                if (vm.IsCommandEnabled(SheetCommandId.OpenAiMode))
-                {
-                    vm.ExecuteCommand(SheetCommandId.OpenAiMode);
-                    e.Handled = true;
-                }
-            }
-            else if (e.Key is Key.D4 or Key.NumPad4)
-            {
-                if (vm.IsCommandEnabled(SheetCommandId.ClaudeMode))
-                {
-                    vm.ExecuteCommand(SheetCommandId.ClaudeMode);
-                    e.Handled = true;
-                }
-            }
-            else if (e.Key is Key.D5 or Key.NumPad5)
-            {
-                if (vm.IsCommandEnabled(SheetCommandId.OllamaMode))
-                {
-                    vm.ExecuteCommand(SheetCommandId.OllamaMode);
+                    vm.ExecuteCommand(SheetCommandId.GeminiMode);
                     e.Handled = true;
                 }
             }
             else if (e.Key == Key.OemComma)
             {
                 e.Handled = true;
-                await OpenSettingsAsync(vm.IsOnlineAiMode ? vm.ActiveAiProvider : AiProvider.OpenAi);
+                await OpenSettingsAsync(AiProvider.Gemini);
             }
 
             return;
@@ -723,7 +674,6 @@ public partial class MainWindow : Window
             Key.S => SheetCommandId.ToggleSelection,
             Key.N => SheetCommandId.SortByName,
             Key.K => SheetCommandId.SortByRank,
-            Key.T => SheetCommandId.ToggleTechnicalCheck,
             Key.J => SheetCommandId.Book,
             Key.M => SheetCommandId.MarkVariant,
             Key.C => SheetCommandId.CompareVariants,

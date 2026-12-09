@@ -1,14 +1,14 @@
 # Blitzbild für Windows (x64)
 
-Windows-Port der schnellen Kontaktbogen-App [`cmagnussen/blitzbild-app`](https://github.com/cmagnussen/blitzbild-app), umgesetzt mit **.NET 10 LTS**, **Avalonia UI 11**, **FluentAvalonia** (Windows-11-Fluent-Design mit **Dark Mode**, Light Mode & System-Modus), **SkiaSharp**, **Magick.NET**, **Microsoft.ML.OnnxRuntime** und direkter Cross-Compilation von Linux auf `win-x64`.
+Windows-Port der schnellen Kontaktbogen-App [`cmagnussen/blitzbild-app`](https://github.com/cmagnussen/blitzbild-app), umgesetzt mit **.NET 10 LTS**, **Avalonia UI 11**, **FluentAvalonia** (Windows-11-Fluent-Design mit **dynamischen Windows-Akzentfarben**, **Dark/Light/System-Modus**), **SkiaSharp**, **Magick.NET** und direkter Cross-Compilation von Linux auf `win-x64`.
 
 ## Features
 - **Verzögerungsfreier Kontaktbogen:** Virtualisiertes Kachelraster, byte-budgetierter L1 RAM-Cache, priorisiertes Asynchron-Preloading (`+1/+2/-1/+3/-2`) und L2 Disk-Thumbnail-Cache.
 - **Unterstützte Bildformate:** JPEG, PNG, WebP, TIFF, BMP, GIF, **HEIC / HEIF / AVIF** (`Magick.NET`) sowie schnelle Embedded-JPEG-Vorschauen für **Kamera-RAWs** (`.dng`, `.cr2`, `.cr3`, `.nef`, `.nrw`, `.arw`, `.raf`, `.orf`, `.rw2`, `.pef`, `.srw`).
-- **Dark Mode & Windows 11 Fluent Design:** Standardmäßig im dunklen Modus, jederzeit per Button oder `Strg+Umschalt+T` zwischen **Dunkel**, **Hell** und **System** umschaltbar; sicherer Solid-Surface-Fallback unter Linux/Wine.
+- **Dynamische Windows-11-Farben & Dark Mode:** Übernimmt live die Windows-11-Akzentfarbe dezent für Oberfläche, Karten und Steuerelemente (jederzeit in den Einstellungen umschaltbar; Fotohintergrund bleibt 100 % farbneutral); per `Strg+Umschalt+T` zwischen **Dunkel**, **Hell** und **System** wechselbar.
 - **Fotobuch-Kuration & Mehr-Buch-Verwaltung:** Gelber Bildcursor, Auswahl (`X`, `P`), Best Shot (`B` + Split-Vergleich `V`), mehrere Bücher pro Ordner (`J`), Drag-&-Drop-Reihenfolge, nicht-destruktives Aussortieren (`H`/`Z`), optionaler System-Papierkorb (`Entf` mit Bestätigung), atomarer Export inkl. `Auswahl.tsv` (`E`, öffnen mit `F`), Command Palette (`Strg+K` / `?`).
-- **Lokaler Apple-Vision-Ersatz:** 320-px-Sobel-Kompositionsanalyse + 4 ONNX-Modelle auf CPU (`YuNet`, `YOLOv8n`, `U²-Netp`, `NIMA`, On-Demand-Download mit SHA-256-Prüfung) plus optionaler Schärfe- & Belichtungs-Check (`T`).
-- **Cloud- & Lokal-LLM-Bewertung & Variantenvergleich:** Unterstützung für **OpenAI**, **Claude**, **LM Studio** und **Ollama** (API-Schlüssel via DPAPI verschlüsselt) sowie Kontaktblatt-Variantenvergleich (`M` / `C`).
+- **Google Gemini Bildbewertung & Variantenvergleich:** Einzelbild- und Kontaktblatt-Variantenvergleich (`M` / `C`) ausschließlich über die **Google Gemini API** (API-Schlüssel lokal per DPAPI verschlüsselt).
+- **In-App GitHub-Updater:** Automatische Update-Prüfung beim Start via GitHub Releases mit SHA-256-Prüfung, Fortschrittsanzeige und direktem Neustart.
 
 ## Wichtigste Tastenkürzel
 | Taste | Aktion |
@@ -24,9 +24,8 @@ Windows-Port der schnellen Kontaktbogen-App [`cmagnussen/blitzbild-app`](https:/
 | `D` / `G` | Harmonische Diagonalen / Goldener Schnitt |
 | `1` / `2` / `S` | Alle Bilder / Auswahl / umschalten |
 | `J` / `M` / `C` | Buchziel / Variante markieren / Varianten vergleichen |
-| `Strg+0` / `Strg+1` | Ohne KI / Lokale ONNX-Analyse |
-| `Strg+2..5` | LM Studio (`2`), OpenAI (`3`), Claude (`4`), Ollama (`5`) |
-| `K` / `N` / `T` | Nach Ranking / Dateiname sortieren / Technik-Check |
+| `Strg+0` / `Strg+1` | Ohne KI sichten / Mit Google Gemini bewerten |
+| `K` / `N` | Nach Gemini-Ranking / Dateiname sortieren |
 | `E` / `F` | Auswahl exportieren / Exportordner öffnen |
 | `Strg+K` oder `?` | Command Palette |
 | `Strg+Umschalt+T` | Dark / Light / System-Modus wechseln |

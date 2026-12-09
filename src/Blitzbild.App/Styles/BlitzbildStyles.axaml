@@ -11,6 +11,9 @@
           <SolidColorBrush x:Key="AppCardHoverBrush" Color="#FF303036" />
           <SolidColorBrush x:Key="AppSubtleBorderBrush" Color="#FF34343A" />
           <SolidColorBrush x:Key="AppMutedTextBrush" Color="#FFA8A8B2" />
+          <SolidColorBrush x:Key="AppAccentBrush" Color="#FF4CC2FF" />
+          <SolidColorBrush x:Key="AppAccentSoftBrush" Color="#300078D4" />
+          <SolidColorBrush x:Key="AppAccentBorderBrush" Color="#BF4CC2FF" />
           <SolidColorBrush x:Key="KeycapBackgroundBrush" Color="#1AFFFFFF" />
           <SolidColorBrush x:Key="KeycapBorderBrush" Color="#3DFFFFFF" />
         </ResourceDictionary>
@@ -22,6 +25,9 @@
           <SolidColorBrush x:Key="AppCardHoverBrush" Color="#FFF7F7FA" />
           <SolidColorBrush x:Key="AppSubtleBorderBrush" Color="#FFD6D6DC" />
           <SolidColorBrush x:Key="AppMutedTextBrush" Color="#FF5C5C66" />
+          <SolidColorBrush x:Key="AppAccentBrush" Color="#FF005FB8" />
+          <SolidColorBrush x:Key="AppAccentSoftBrush" Color="#220078D4" />
+          <SolidColorBrush x:Key="AppAccentBorderBrush" Color="#B0005FB8" />
           <SolidColorBrush x:Key="KeycapBackgroundBrush" Color="#12000000" />
           <SolidColorBrush x:Key="KeycapBorderBrush" Color="#30000000" />
         </ResourceDictionary>
@@ -47,8 +53,8 @@
   </Style>
 
   <Style Selector="Button.win11-tool.active">
-    <Setter Property="Background" Value="#32D64F3D" />
-    <Setter Property="BorderBrush" Value="{StaticResource SelectionRedBrush}" />
+    <Setter Property="Background" Value="{DynamicResource AppAccentSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AppAccentBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
   </Style>
 

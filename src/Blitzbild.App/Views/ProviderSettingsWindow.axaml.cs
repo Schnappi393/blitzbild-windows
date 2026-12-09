@@ -14,13 +14,15 @@ public partial class ProviderSettingsWindow : Window
     private readonly ISecretStore _secretStore = new DpapiSecretStore();
     private readonly PhotoReviewService _reviewService = new();
     private readonly Action<AppThemeMode>? _onThemeChanged;
+    private readonly Action<bool>? _onDynamicColorsChanged;
     private readonly UpdateViewModel? _updater;
 
     private AiSettings _settings = new();
-    private AiProvider _provider = AiProvider.OpenAi;
     private AppThemeMode _themeMode = AppThemeMode.Dark;
+    private bool _useDynamicColors = true;
     private CancellationTokenSource? _verifyCts;
     private bool _suppressAutoUpdateToggle;
+    private bool _suppressDynamicColorsToggle;
 
     public ProviderSettingsWindow()
     {
@@ -41,17 +43,21 @@ public partial class ProviderSettingsWindow : Window
     public ProviderSettingsWindow(
         AiSettingsStore settingsStore,
         ISecretStore secretStore,
-        AiProvider initialProvider = AiProvider.OpenAi,
+        AiProvider initialProvider = AiProvider.Gemini,
         AppThemeMode initialTheme = AppThemeMode.Dark,
         Action<AppThemeMode>? onThemeChanged = null,
+        bool initialDynamicColors = true,
+        Action<bool>? onDynamicColorsChanged = null,
         UpdateViewModel? updater = null) : this()
     {
+        _ = initialProvider;
         _settingsStore = settingsStore;
         _secretStore = secretStore;
         _settings = _settingsStore.Load();
-        _provider = initialProvider;
         _themeMode = initialTheme;
         _onThemeChanged = onThemeChanged;
+        _useDynamicColors = initialDynamicColors;
+        _onDynamicColorsChanged = onDynamicColorsChanged;
         _updater = updater;
 
         if (_updater is not null)
@@ -62,15 +68,177 @@ public partial class ProviderSettingsWindow : Window
         Opened += (_, _) =>
         {
             UpdateThemeButtons();
+            _suppressDynamicColorsToggle = true;
+            DynamicColorsToggle.IsChecked = _useDynamicColors;
+            _suppressDynamicColorsToggle = false;
+
             RefreshUpdateSection();
-            SelectProvider(_provider);
+            LoadGeminiSettings();
         };
     }
 
-    private void OnUpdaterPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    private void LoadGeminiSettings()
     {
-        RefreshUpdateSection();
+        var models = AiProvider.Gemini.StableModels().ToList();
+        var configured = _settings.GetModel(AiProvider.Gemini);
+        if (!models.Contains(configured, StringComparer.Ordinal))
+        {
+            models.Insert(0, configured);
+        }
+
+        GeminiModelCombo.ItemsSource = models;
+        GeminiModelCombo.SelectedItem = configured;
+        GeminiModelCombo.Text = configured;
+
+        var key = _secretStore.ReadKey(AiProvider.Gemini);
+        var hasKey = !string.IsNullOrWhiteSpace(key);
+        DeleteKeyButton.IsVisible = hasKey;
+        SecretBox.Text = string.Empty;
+        StatusText.Text = hasKey
+            ? "Google Gemini eingerichtet"
+            : "Kein Gemini-API-Schlüssel hinterlegt";
     }
+
+    private async void FetchGeminiModels_Click(object? sender, RoutedEventArgs e)
+    {
+        var pendingKey = SecretBox.Text?.Trim();
+        var apiKey = !string.IsNullOrEmpty(pendingKey) ? pendingKey : _secretStore.ReadKey(AiProvider.Gemini);
+
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            StatusText.Text = "Bitte zuerst einen Gemini-API-Schlüssel eingeben.";
+            return;
+        }
+
+        _verifyCts?.Cancel();
+        _verifyCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _verifyCts = cts;
+
+        FetchModelsButton.IsEnabled = false;
+        StatusText.Text = "Lade verfügbare Gemini-Modelle …";
+
+        try
+        {
+            var models = await _reviewService.FetchAvailableModelsAsync(
+                AiProvider.Gemini,
+                AiSettings.DefaultGeminiBaseUrl,
+                apiKey,
+                cts.Token);
+
+            if (cts.IsCancellationRequested)
+            {
+                return;
+            }
+
+            if (models.Count > 0)
+            {
+                var current = GetSelectedGeminiModel();
+                var list = models.ToList();
+                GeminiModelCombo.ItemsSource = list;
+                var nextSelection = list.Contains(current, StringComparer.Ordinal) ? current : list[0];
+                GeminiModelCombo.SelectedItem = nextSelection;
+                GeminiModelCombo.Text = nextSelection;
+                StatusText.Text = $"{list.Count} Gemini-Modell(e) geladen";
+            }
+            else
+            {
+                StatusText.Text = "Keine kompatiblen Gemini-Modelle in Antwort gefunden.";
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Ignore superseded fetch.
+        }
+        catch (Exception ex)
+        {
+            if (!cts.IsCancellationRequested)
+            {
+                StatusText.Text = ex.Message;
+            }
+        }
+        finally
+        {
+            FetchModelsButton.IsEnabled = true;
+        }
+    }
+
+    private string GetSelectedGeminiModel()
+    {
+        var typed = GeminiModelCombo.Text?.Trim();
+        if (!string.IsNullOrWhiteSpace(typed))
+        {
+            return typed;
+        }
+
+        return GeminiModelCombo.SelectedItem as string ?? _settings.GetModel(AiProvider.Gemini);
+    }
+
+    private void DeleteKey_Click(object? sender, RoutedEventArgs e)
+    {
+        _secretStore.DeleteKey(AiProvider.Gemini);
+        DeleteKeyButton.IsVisible = false;
+        SecretBox.Text = string.Empty;
+        StatusText.Text = "Gemini-API-Schlüssel entfernt";
+    }
+
+    private void Save_Click(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var newSecret = SecretBox.Text?.Trim();
+            if (!string.IsNullOrEmpty(newSecret))
+            {
+                _secretStore.WriteKey(AiProvider.Gemini, newSecret);
+                SecretBox.Text = string.Empty;
+            }
+
+            _settings.SetModel(AiProvider.Gemini, GetSelectedGeminiModel());
+            _settingsStore.Save(_settings);
+
+            var hasKey = !string.IsNullOrWhiteSpace(_secretStore.ReadKey(AiProvider.Gemini));
+            DeleteKeyButton.IsVisible = hasKey;
+            StatusText.Text = hasKey
+                ? $"Gespeichert · {_settings.GetModel(AiProvider.Gemini)}"
+                : "Gespeichert · noch kein Gemini-Schlüssel hinterlegt";
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Speichern fehlgeschlagen: {ex.Message}";
+        }
+    }
+
+    private void Close_Click(object? sender, RoutedEventArgs e) => Close();
+
+    private void ThemeTab_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string tag } && Enum.TryParse<AppThemeMode>(tag, out var mode))
+        {
+            _themeMode = mode;
+            UpdateThemeButtons();
+            _onThemeChanged?.Invoke(mode);
+        }
+    }
+
+    private void DynamicColorsToggle_Changed(object? sender, RoutedEventArgs e)
+    {
+        if (_suppressDynamicColorsToggle)
+        {
+            return;
+        }
+
+        _useDynamicColors = DynamicColorsToggle.IsChecked == true;
+        _onDynamicColorsChanged?.Invoke(_useDynamicColors);
+    }
+
+    private void UpdateThemeButtons()
+    {
+        SetActive(BtnThemeDark, _themeMode == AppThemeMode.Dark);
+        SetActive(BtnThemeLight, _themeMode == AppThemeMode.Light);
+        SetActive(BtnThemeSystem, _themeMode == AppThemeMode.System);
+    }
+
+    private void OnUpdaterPropertyChanged(object? sender, PropertyChangedEventArgs e) => RefreshUpdateSection();
 
     private void RefreshUpdateSection()
     {
@@ -123,10 +291,7 @@ public partial class ProviderSettingsWindow : Window
         }
     }
 
-    private void CancelUpdateDownload_Click(object? sender, RoutedEventArgs e)
-    {
-        _updater?.CancelDownload();
-    }
+    private void CancelUpdateDownload_Click(object? sender, RoutedEventArgs e) => _updater?.CancelDownload();
 
     private async void OpenUpdateDetails_Click(object? sender, RoutedEventArgs e)
     {
@@ -139,15 +304,9 @@ public partial class ProviderSettingsWindow : Window
         await dialog.ShowDialog(this);
     }
 
-    private void OpenGitHubRelease_Click(object? sender, RoutedEventArgs e)
-    {
-        _updater?.OpenReleaseInBrowser();
-    }
+    private void OpenGitHubRelease_Click(object? sender, RoutedEventArgs e) => _updater?.OpenReleaseInBrowser();
 
-    private void ResetSkippedVersion_Click(object? sender, RoutedEventArgs e)
-    {
-        _updater?.ResetSkippedVersion();
-    }
+    private void ResetSkippedVersion_Click(object? sender, RoutedEventArgs e) => _updater?.ResetSkippedVersion();
 
     private void AutoCheckUpdatesToggle_Changed(object? sender, RoutedEventArgs e)
     {
@@ -157,244 +316,6 @@ public partial class ProviderSettingsWindow : Window
         }
 
         _updater.AutoCheckUpdates = AutoCheckUpdatesToggle.IsChecked == true;
-    }
-
-    private void ProviderTab_Click(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: string tag } && Enum.TryParse<AiProvider>(tag, out var provider))
-        {
-            SelectProvider(provider);
-        }
-    }
-
-    private void SelectProvider(AiProvider provider)
-    {
-        _verifyCts?.Cancel();
-        _verifyCts?.Dispose();
-        _verifyCts = null;
-
-        _provider = provider;
-        UpdateTabHighlight();
-
-        var isLocal = provider.IsLocal();
-        LocalSection.IsVisible = isLocal;
-        CloudSection.IsVisible = !isLocal;
-        SecretBox.Text = string.Empty;
-        LocalModelsPickerPanel.IsVisible = false;
-
-        if (isLocal)
-        {
-            BaseUrlBox.Text = _settings.GetBaseUrl(provider);
-            LocalModelBox.Watermark = provider.DefaultModel();
-            LocalModelBox.Text = _settings.GetModel(provider);
-            LocalHintText.Text = provider == AiProvider.LmStudio
-                ? "Starte in LM Studio ein Vision-Modell und den lokalen Server (Standard: Port 1234)."
-                : "Starte Ollama mit einem Vision-Modell (Standard: Port 11434, z. B. qwen2.5vl:7b).";
-            StatusText.Text = $"Lokaler Server · {_settings.GetBaseUrl(provider)}";
-        }
-        else
-        {
-            var models = provider.StableModels().ToList();
-            var configured = _settings.GetModel(provider);
-            if (!models.Contains(configured, StringComparer.Ordinal))
-            {
-                models.Insert(0, configured);
-            }
-
-            CloudModelCombo.ItemsSource = models;
-            CloudModelCombo.SelectedItem = configured;
-
-            var key = _secretStore.ReadKey(provider);
-            var hasKey = !string.IsNullOrWhiteSpace(key);
-            DeleteKeyButton.IsVisible = hasKey;
-            StatusText.Text = hasKey
-                ? "API-Schlüssel eingerichtet"
-                : $"Kein {provider.DisplayName()}-Schlüssel hinterlegt";
-
-            if (hasKey)
-            {
-                _ = VerifyCloudModelsAsync(provider, key!);
-            }
-        }
-    }
-
-    private async Task VerifyCloudModelsAsync(AiProvider provider, string apiKey)
-    {
-        var cts = new CancellationTokenSource();
-        _verifyCts = cts;
-
-        try
-        {
-            var verified = await _reviewService.FetchAvailableModelsAsync(
-                provider,
-                _settings.GetBaseUrl(provider),
-                apiKey,
-                cts.Token);
-
-            if (cts.IsCancellationRequested || _provider != provider)
-            {
-                return;
-            }
-
-            if (verified.Count > 0)
-            {
-                var current = CloudModelCombo.SelectedItem as string ?? _settings.GetModel(provider);
-                CloudModelCombo.ItemsSource = verified.ToList();
-                CloudModelCombo.SelectedItem = verified.Contains(current, StringComparer.Ordinal) ? current : verified[0];
-                StatusText.Text = $"API geprüft · {verified.Count} stabile Bildmodelle";
-            }
-            else
-            {
-                StatusText.Text = "API geprüft · keine bekannten stabilen Modelle in Antwort";
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Ignore superseded verification.
-        }
-        catch
-        {
-            if (!cts.IsCancellationRequested && _provider == provider)
-            {
-                StatusText.Text = "Modellliste nicht verifiziert · empfohlene Modelle angezeigt";
-            }
-        }
-    }
-
-    private async void FetchLocalModels_Click(object? sender, RoutedEventArgs e)
-    {
-        var provider = _provider;
-        if (!provider.IsLocal())
-        {
-            return;
-        }
-
-        var url = BaseUrlBox.Text?.Trim() ?? _settings.GetBaseUrl(provider);
-        StatusText.Text = $"Frage {provider.DisplayName()} ab …";
-        FetchModelsButton.IsEnabled = false;
-
-        try
-        {
-            var models = await _reviewService.FetchAvailableModelsAsync(provider, url, null);
-            if (_provider != provider)
-            {
-                return;
-            }
-
-            if (models.Count > 0)
-            {
-                LocalModelsCombo.ItemsSource = models;
-                LocalModelsPickerPanel.IsVisible = true;
-                StatusText.Text = $"{models.Count} Modell(e) gefunden – wähle ein Vision-Modell.";
-            }
-            else
-            {
-                LocalModelsPickerPanel.IsVisible = false;
-                StatusText.Text = "Kein Modell geladen.";
-            }
-        }
-        catch (Exception ex)
-        {
-            if (_provider == provider)
-            {
-                LocalModelsPickerPanel.IsVisible = false;
-                StatusText.Text = ex.Message;
-            }
-        }
-        finally
-        {
-            FetchModelsButton.IsEnabled = true;
-        }
-    }
-
-    private void LocalModelsCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (LocalModelsCombo.SelectedItem is string id && !string.IsNullOrWhiteSpace(id))
-        {
-            LocalModelBox.Text = id;
-        }
-    }
-
-    private void DeleteKey_Click(object? sender, RoutedEventArgs e)
-    {
-        if (_provider.RequiresApiKey())
-        {
-            _secretStore.DeleteKey(_provider);
-            DeleteKeyButton.IsVisible = false;
-            SecretBox.Text = string.Empty;
-            StatusText.Text = $"{_provider.DisplayName()}-Schlüssel entfernt";
-        }
-    }
-
-    private void Save_Click(object? sender, RoutedEventArgs e)
-    {
-        try
-        {
-            if (_provider.IsLocal())
-            {
-                _settings.SetBaseUrl(_provider, BaseUrlBox.Text);
-                _settings.SetModel(_provider, LocalModelBox.Text);
-                _settingsStore.Save(_settings);
-                StatusText.Text = $"Gespeichert · {_settings.GetBaseUrl(_provider)}";
-            }
-            else
-            {
-                var newSecret = SecretBox.Text?.Trim();
-                if (!string.IsNullOrEmpty(newSecret))
-                {
-                    _secretStore.WriteKey(_provider, newSecret);
-                    SecretBox.Text = string.Empty;
-                }
-
-                if (CloudModelCombo.SelectedItem is string selectedModel)
-                {
-                    _settings.SetModel(_provider, selectedModel);
-                }
-
-                _settingsStore.Save(_settings);
-                var hasKey = !string.IsNullOrWhiteSpace(_secretStore.ReadKey(_provider));
-                DeleteKeyButton.IsVisible = hasKey;
-                StatusText.Text = hasKey
-                    ? "Gespeichert · API-Schlüssel eingerichtet"
-                    : "Gespeichert · noch kein Schlüssel hinterlegt";
-
-                if (!string.IsNullOrEmpty(newSecret))
-                {
-                    _ = VerifyCloudModelsAsync(_provider, newSecret);
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            StatusText.Text = $"Speichern fehlgeschlagen: {ex.Message}";
-        }
-    }
-
-    private void Close_Click(object? sender, RoutedEventArgs e) => Close();
-
-    private void ThemeTab_Click(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Button { Tag: string tag } && Enum.TryParse<AppThemeMode>(tag, out var mode))
-        {
-            _themeMode = mode;
-            UpdateThemeButtons();
-            _onThemeChanged?.Invoke(mode);
-        }
-    }
-
-    private void UpdateThemeButtons()
-    {
-        SetActive(BtnThemeDark, _themeMode == AppThemeMode.Dark);
-        SetActive(BtnThemeLight, _themeMode == AppThemeMode.Light);
-        SetActive(BtnThemeSystem, _themeMode == AppThemeMode.System);
-    }
-
-    private void UpdateTabHighlight()
-    {
-        SetActive(BtnOpenAi, _provider == AiProvider.OpenAi);
-        SetActive(BtnClaude, _provider == AiProvider.Claude);
-        SetActive(BtnLmStudio, _provider == AiProvider.LmStudio);
-        SetActive(BtnOllama, _provider == AiProvider.Ollama);
     }
 
     private static void SetActive(Button btn, bool active)

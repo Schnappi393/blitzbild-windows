@@ -3,7 +3,7 @@
     <OutputType>WinExe</OutputType>
     <AssemblyName>Blitzbild</AssemblyName>
     <RootNamespace>Blitzbild.App</RootNamespace>
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
     <Product>Blitzbild</Product>
     <Description>Schnelle Kontaktbogen- und Fotobuch-Kurations-App für Windows</Description>
     <ApplicationIcon>Assets/Blitzbild.ico</ApplicationIcon>
@@ -18,7 +18,6 @@
   <ItemGroup>
     <ProjectReference Include="..\Blitzbild.Core\Blitzbild.Core.csproj" />
     <ProjectReference Include="..\Blitzbild.Imaging\Blitzbild.Imaging.csproj" />
-    <ProjectReference Include="..\Blitzbild.Vision\Blitzbild.Vision.csproj" />
     <ProjectReference Include="..\Blitzbild.Ai\Blitzbild.Ai.csproj" />
   </ItemGroup>
 

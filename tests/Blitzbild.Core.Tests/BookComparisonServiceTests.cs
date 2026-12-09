@@ -46,23 +46,28 @@ public sealed class BookComparisonServiceTests
     }
 
     [Fact]
-    public void ParsesAndValidatesBookComparisonRankings()
+    public void ParsesAndValidatesGeminiBookComparisonRankings()
     {
-        const string openAiJson = """
-            {"output":[{"content":[{"text":"{\"ranking\":[2,1,3],\"reason\":\"Variante 2 zeigt den Blick klarer. Variante 1 wirkt zu gedrängt.\"}"}]}]}
+        const string geminiJson = """
+            {
+              "candidates": [
+                {
+                  "content": {
+                    "parts": [
+                      { "thought": true, "text": "{\"ranking\":[1,2,3]}" },
+                      { "text": "{\"ranking\":[2,1,3],\"reason\":\"Variante 2 zeigt den Blick klarer. Variante 1 wirkt zu gedrängt.\"}" }
+                    ]
+                  }
+                }
+              ]
+            }
             """;
-        var v1 = BookComparisonService.ParseVerdict(openAiJson, AiProvider.OpenAi, 3);
+        var v1 = BookComparisonService.ParseVerdict(geminiJson, AiProvider.Gemini, 3);
         Assert.Equal([2, 1, 3], v1.Ranking);
 
-        const string claudeJson = """
-            {"content":[{"type":"tool_use","name":"book_comparison","input":{"ranking":[3,2,1],"reason":"Variante 3 öffnet den Raum besser. Platz 2 schneidet links an."}}]}
-            """;
-        var v2 = BookComparisonService.ParseVerdict(claudeJson, AiProvider.Claude, 3);
-        Assert.Equal([3, 2, 1], v2.Ranking);
-
         const string duplicateRanking = """
-            {"choices":[{"message":{"content":"{\"ranking\":[1,1,2],\"reason\":\"Ungültig.\"}"}}]}
+            {"candidates":[{"content":{"parts":[{"text":"{\"ranking\":[1,1,2],\"reason\":\"Ungültig.\"}"}]}}]}
             """;
-        Assert.Throws<AiReviewException>(() => BookComparisonService.ParseVerdict(duplicateRanking, AiProvider.LmStudio, 3));
+        Assert.Throws<AiReviewException>(() => BookComparisonService.ParseVerdict(duplicateRanking, AiProvider.Gemini, 3));
     }
 }

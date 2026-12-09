@@ -18,6 +18,7 @@ public sealed class AppPreferences
     public string? LastImageFolder { get; set; }
     public double TileWidth { get; set; } = DefaultTileWidth;
     public AppThemeMode ThemeMode { get; set; } = AppThemeMode.Dark;
+    public bool UseDynamicWindowsColors { get; set; } = true;
     public bool AutoCheckUpdates { get; set; } = true;
     public string? SkippedUpdateVersion { get; set; }
 

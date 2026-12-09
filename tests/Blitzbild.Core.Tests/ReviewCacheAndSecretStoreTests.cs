@@ -15,14 +15,14 @@ public sealed class ReviewCacheAndSecretStoreTests
             var item = new PhotoItem("/tmp/a.jpg", "a.jpg", "a", mtime, 2048);
             var verdict = new PhotoVerdict(80, 75, 85, 70, "Starker Ausdruck. Gute Tiefenstaffelung.");
 
-            ReviewCacheStore.Save(item, AiProvider.OpenAi, "gpt-5.4", verdict, cacheDir);
+            ReviewCacheStore.Save(item, AiProvider.Gemini, "gemini-2.5-flash", verdict, cacheDir);
 
-            var hit = ReviewCacheStore.TryLoad(item, AiProvider.OpenAi, "gpt-5.4", cacheDir);
+            var hit = ReviewCacheStore.TryLoad(item, AiProvider.Gemini, "gemini-2.5-flash", cacheDir);
             Assert.NotNull(hit);
             Assert.Equal(verdict.Reason, hit!.Reason);
 
-            Assert.Null(ReviewCacheStore.TryLoad(item, AiProvider.OpenAi, "gpt-5.4-mini", cacheDir));
-            Assert.Null(ReviewCacheStore.TryLoad(item with { FileSize = 4096 }, AiProvider.OpenAi, "gpt-5.4", cacheDir));
+            Assert.Null(ReviewCacheStore.TryLoad(item, AiProvider.Gemini, "gemini-2.5-pro", cacheDir));
+            Assert.Null(ReviewCacheStore.TryLoad(item with { FileSize = 4096 }, AiProvider.Gemini, "gemini-2.5-flash", cacheDir));
         }
         finally
         {
@@ -37,20 +37,17 @@ public sealed class ReviewCacheAndSecretStoreTests
         try
         {
             var store = new DpapiSecretStore(secretPath);
-            Assert.Null(store.ReadKey(AiProvider.OpenAi));
+            Assert.Null(store.ReadKey(AiProvider.Gemini));
 
-            const string testSecret = "sk-test-secret-value-987654";
-            store.WriteKey(AiProvider.OpenAi, testSecret);
-            store.WriteKey(AiProvider.Claude, "sk-ant-test-123456");
+            const string testSecret = "AIzaTestSecretValue987654";
+            store.WriteKey(AiProvider.Gemini, testSecret);
 
             var rawFileText = File.ReadAllText(secretPath);
             Assert.DoesNotContain(testSecret, rawFileText);
-            Assert.Equal(testSecret, store.ReadKey(AiProvider.OpenAi));
-            Assert.Equal("sk-ant-test-123456", store.ReadKey(AiProvider.Claude));
+            Assert.Equal(testSecret, store.ReadKey(AiProvider.Gemini));
 
-            store.DeleteKey(AiProvider.OpenAi);
-            Assert.Null(store.ReadKey(AiProvider.OpenAi));
-            Assert.Equal("sk-ant-test-123456", store.ReadKey(AiProvider.Claude));
+            store.DeleteKey(AiProvider.Gemini);
+            Assert.Null(store.ReadKey(AiProvider.Gemini));
         }
         finally
         {

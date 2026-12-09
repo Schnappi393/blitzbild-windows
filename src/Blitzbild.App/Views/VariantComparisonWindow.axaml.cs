@@ -32,7 +32,6 @@ public partial class VariantComparisonWindow : Window
     private readonly ISecretStore _secretStore = new DpapiSecretStore();
     private readonly BookComparisonService _comparisonService = new();
 
-    private AiProvider _provider = AiProvider.LmStudio;
     private BookVerdict? _verdict;
     private PhotoItem? _winnerPhoto;
     private CancellationTokenSource? _taskCts;
@@ -55,18 +54,20 @@ public partial class VariantComparisonWindow : Window
         IReadOnlyList<PhotoItem> photos,
         AiSettingsStore settingsStore,
         ISecretStore secretStore,
-        AiProvider initialProvider) : this()
+        AiProvider initialProvider = AiProvider.Gemini) : this()
     {
+        _ = initialProvider;
         _book = book;
         _photos = photos;
         _settingsStore = settingsStore;
         _secretStore = secretStore;
-        _provider = initialProvider;
 
         BookNameText.Text = book.Name;
         GoalBox.Text = book.Goal;
         RenderVariants(null);
-        SelectProvider(_provider);
+
+        var model = _settingsStore.Load().GetModel(AiProvider.Gemini);
+        ProviderHintText.Text = $"{model} · Buchziel und markierte Vorschauen werden mit Google Gemini verglichen";
         UpdateActionButtons();
     }
 
@@ -122,51 +123,12 @@ public partial class VariantComparisonWindow : Window
         }
     }
 
-    private void Provider_Click(object? sender, RoutedEventArgs e)
-    {
-        if (_taskCts is not null)
-        {
-            return;
-        }
-
-        if (sender is Button { Tag: string tag } && Enum.TryParse<AiProvider>(tag, out var provider))
-        {
-            SelectProvider(provider);
-        }
-    }
-
-    private void SelectProvider(AiProvider provider)
-    {
-        _provider = provider;
-        _verdict = null;
-        ErrorText.IsVisible = false;
-        RenderVariants(null);
-
-        SetActive(BtnLmStudio, provider == AiProvider.LmStudio);
-        SetActive(BtnOllama, provider == AiProvider.Ollama);
-        SetActive(BtnOpenAi, provider == AiProvider.OpenAi);
-        SetActive(BtnClaude, provider == AiProvider.Claude);
-
-        var settings = _settingsStore.Load();
-        var model = settings.GetModel(provider);
-        ProviderHintText.Text = provider.IsLocal()
-            ? $"{model} · Auswertung lokal über {provider.DisplayName()}"
-            : $"{model} · Buchziel und markierte Vorschauen werden an {provider.DisplayName()} gesendet";
-
-        UpdateActionButtons();
-    }
-
     private void UpdateActionButtons()
     {
         var running = _taskCts is not null;
         var hasGoal = !string.IsNullOrWhiteSpace(GoalBox.Text);
 
         GoalBox.IsEnabled = !running;
-        BtnLmStudio.IsEnabled = !running;
-        BtnOllama.IsEnabled = !running;
-        BtnOpenAi.IsEnabled = !running;
-        BtnClaude.IsEnabled = !running;
-
         StartButton.IsVisible = !running && _verdict is null;
         StartButton.IsEnabled = !running && hasGoal && _photos.Count >= 2;
         AcceptButton.IsVisible = !running && _verdict is not null && _winnerPhoto is not null;
@@ -181,13 +143,13 @@ public partial class VariantComparisonWindow : Window
         }
 
         var settings = _settingsStore.Load();
-        var model = settings.GetModel(_provider);
-        var baseUrl = settings.GetBaseUrl(_provider);
-        var apiKey = _provider.RequiresApiKey() ? _secretStore.ReadKey(_provider) : null;
+        var model = settings.GetModel(AiProvider.Gemini);
+        var baseUrl = settings.GetBaseUrl(AiProvider.Gemini);
+        var apiKey = _secretStore.ReadKey(AiProvider.Gemini);
 
         ErrorText.IsVisible = false;
         _verdict = null;
-        ProgressLabel.Text = $"Vergleicht {_photos.Count} Varianten fürs Buch …";
+        ProgressLabel.Text = $"Gemini vergleicht {_photos.Count} Varianten fürs Buch …";
         ProgressPanel.IsVisible = true;
 
         var cts = new CancellationTokenSource();
@@ -199,7 +161,7 @@ public partial class VariantComparisonWindow : Window
             var answer = await _comparisonService.CompareAsync(
                 _photos,
                 goal,
-                _provider,
+                AiProvider.Gemini,
                 model,
                 baseUrl,
                 apiKey,
@@ -246,18 +208,6 @@ public partial class VariantComparisonWindow : Window
         _taskCts?.Cancel();
         var goal = GoalBox.Text?.Trim() ?? _book.Goal;
         Close(new VariantComparisonResult(null, goal));
-    }
-
-    private static void SetActive(Button btn, bool active)
-    {
-        if (active)
-        {
-            if (!btn.Classes.Contains("active")) btn.Classes.Add("active");
-        }
-        else
-        {
-            btn.Classes.Remove("active");
-        }
     }
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)

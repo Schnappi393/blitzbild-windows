@@ -3,7 +3,7 @@
         xmlns:ic="using:FluentIcons.Avalonia"
         x:Class="Blitzbild.App.Views.ProviderSettingsWindow"
         Title="Einstellungen"
-        Width="560"
+        Width="540"
         MaxHeight="700"
         SizeToContent="Height"
         CanResize="False"
@@ -12,114 +12,113 @@
         Background="{DynamicResource AppSurfaceBrush}">
   <ScrollViewer HorizontalScrollBarVisibility="Disabled"
                 VerticalScrollBarVisibility="Auto">
-    <StackPanel Margin="22" Spacing="14">
+    <StackPanel Margin="22" Spacing="16">
       <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-        <ic:SymbolIcon Symbol="Settings" FontSize="20" />
+        <ic:SymbolIcon Symbol="Settings" FontSize="20" Foreground="{DynamicResource AppAccentBrush}" />
         <TextBlock Text="Einstellungen" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" />
       </StackPanel>
 
-      <!-- Provider Tabs -->
-      <Border CornerRadius="6"
-              Padding="3"
-              Background="{DynamicResource AppCardBrush}"
-              BorderBrush="{DynamicResource AppSubtleBorderBrush}"
-              BorderThickness="1">
-        <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="4">
-          <Button x:Name="BtnOpenAi" Grid.Column="0" Classes="win11-tool" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="OpenAI" Click="ProviderTab_Click" Tag="OpenAi" />
-          <Button x:Name="BtnClaude" Grid.Column="1" Classes="win11-tool" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Claude" Click="ProviderTab_Click" Tag="Claude" />
-          <Button x:Name="BtnLmStudio" Grid.Column="2" Classes="win11-tool" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="LM Studio" Click="ProviderTab_Click" Tag="LmStudio" />
-          <Button x:Name="BtnOllama" Grid.Column="3" Classes="win11-tool" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Ollama" Click="ProviderTab_Click" Tag="Ollama" />
-        </Grid>
-      </Border>
-
-      <!-- Local Server Section (LM Studio / Ollama) -->
-      <StackPanel x:Name="LocalSection" IsVisible="False" Spacing="10">
-        <StackPanel Spacing="4">
-          <TextBlock Text="Server-URL" FontSize="12" FontWeight="SemiBold" />
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <TextBox x:Name="BaseUrlBox" Grid.Column="0" CornerRadius="6" />
-            <Button x:Name="FetchModelsButton"
-                    Grid.Column="1"
-                    Classes="win11-tool"
-                    Click="FetchLocalModels_Click">
-              <StackPanel Orientation="Horizontal" Spacing="6">
-                <ic:SymbolIcon Symbol="ArrowSync" FontSize="14" />
-                <TextBlock Text="Modelle abrufen" VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
-          </Grid>
-        </StackPanel>
-
-        <StackPanel x:Name="LocalModelsPickerPanel" IsVisible="False" Spacing="4">
-          <TextBlock Text="Geladene Modelle" FontSize="12" FontWeight="SemiBold" />
-          <ComboBox x:Name="LocalModelsCombo"
-                    HorizontalAlignment="Stretch"
-                    CornerRadius="6"
-                    SelectionChanged="LocalModelsCombo_SelectionChanged" />
-        </StackPanel>
-
-        <StackPanel Spacing="4">
-          <TextBlock Text="Modell-ID" FontSize="12" FontWeight="SemiBold" />
-          <TextBox x:Name="LocalModelBox" CornerRadius="6" />
-        </StackPanel>
-
-        <TextBlock x:Name="LocalHintText"
-                   FontSize="12"
-                   Foreground="{DynamicResource AppMutedTextBrush}"
-                   TextWrapping="Wrap" />
-      </StackPanel>
-
-      <!-- Cloud Section (OpenAI / Claude) -->
-      <StackPanel x:Name="CloudSection" IsVisible="True" Spacing="10">
-        <StackPanel Spacing="4">
-          <TextBlock Text="Bildmodell" FontSize="12" FontWeight="SemiBold" />
-          <ComboBox x:Name="CloudModelCombo"
-                    HorizontalAlignment="Stretch"
-                    CornerRadius="6" />
-        </StackPanel>
-
-        <StackPanel Spacing="4">
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Grid.Column="0" Text="API-Schlüssel" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
-            <Button x:Name="DeleteKeyButton"
-                    Grid.Column="1"
-                    Classes="win11-subtle"
-                    Padding="8,3"
-                    Content="Schlüssel entfernen"
-                    IsVisible="False"
-                    Click="DeleteKey_Click" />
-          </Grid>
-          <TextBox x:Name="SecretBox"
-                   PasswordChar="•"
-                   Watermark="Neuen API-Schlüssel hinterlegen"
-                   CornerRadius="6" />
-          <TextBlock Text="API-Schlüssel werden lokal verschlüsselt (Windows DPAPI) gespeichert."
-                     FontSize="11"
-                     Foreground="{DynamicResource AppMutedTextBrush}" />
-        </StackPanel>
-      </StackPanel>
-
-      <!-- Appearance / Theme Mode -->
+      <!-- Card 1: Google Gemini -->
       <StackPanel Spacing="6">
-        <TextBlock Text="Darstellung" FontSize="12" FontWeight="SemiBold" />
-        <Border CornerRadius="6"
-                Padding="3"
+        <TextBlock Text="Bildbewertung · Google Gemini" FontSize="12" FontWeight="SemiBold" />
+        <Border CornerRadius="8"
+                Padding="14,12"
                 Background="{DynamicResource AppCardBrush}"
                 BorderBrush="{DynamicResource AppSubtleBorderBrush}"
                 BorderThickness="1">
-          <Grid ColumnDefinitions="*,*,*" ColumnSpacing="4">
-            <Button x:Name="BtnThemeDark" Grid.Column="0" Classes="win11-tool" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Dunkel" Click="ThemeTab_Click" Tag="Dark" />
-            <Button x:Name="BtnThemeLight" Grid.Column="1" Classes="win11-tool" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Hell" Click="ThemeTab_Click" Tag="Light" />
-            <Button x:Name="BtnThemeSystem" Grid.Column="2" Classes="win11-tool" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="System" Click="ThemeTab_Click" Tag="System" />
-          </Grid>
+          <StackPanel Spacing="12">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Gemini-Modell" FontSize="12" FontWeight="SemiBold" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <ComboBox x:Name="GeminiModelCombo"
+                          Grid.Column="0"
+                          IsEditable="True"
+                          HorizontalAlignment="Stretch"
+                          CornerRadius="6" />
+                <Button x:Name="FetchModelsButton"
+                        Grid.Column="1"
+                        Classes="win11-tool"
+                        Click="FetchGeminiModels_Click"
+                        ToolTip.Tip="Verfügbare Gemini-Modelle über deinen API-Schlüssel abrufen">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <ic:SymbolIcon Symbol="ArrowSync" FontSize="14" />
+                    <TextBlock Text="Modelle laden" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+            </StackPanel>
+
+            <StackPanel Spacing="4">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0" Text="Gemini API-Schlüssel" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Button x:Name="DeleteKeyButton"
+                        Grid.Column="1"
+                        Classes="win11-subtle"
+                        Padding="8,3"
+                        Content="Schlüssel entfernen"
+                        IsVisible="False"
+                        Click="DeleteKey_Click" />
+              </Grid>
+              <TextBox x:Name="SecretBox"
+                       PasswordChar="•"
+                       Watermark="AIza… (Google AI Studio API-Schlüssel)"
+                       CornerRadius="6" />
+              <TextBlock Text="Dein Schlüssel wird lokal verschlüsselt (Windows DPAPI) gespeichert und direkt per x-goog-api-key an Google gesendet."
+                         FontSize="11"
+                         Foreground="{DynamicResource AppMutedTextBrush}"
+                         TextWrapping="Wrap" />
+            </StackPanel>
+          </StackPanel>
         </Border>
       </StackPanel>
 
-      <!-- Updates Section -->
+      <!-- Card 2: Appearance & Dynamic Windows Colors -->
+      <StackPanel Spacing="6">
+        <TextBlock Text="Darstellung &amp; Farben" FontSize="12" FontWeight="SemiBold" />
+        <Border CornerRadius="8"
+                Padding="14,12"
+                Background="{DynamicResource AppCardBrush}"
+                BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+                BorderThickness="1">
+          <StackPanel Spacing="12">
+            <Border CornerRadius="6"
+                    Padding="3"
+                    Background="{DynamicResource AppSurfaceBrush}"
+                    BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+                    BorderThickness="1">
+              <Grid ColumnDefinitions="*,*,*" ColumnSpacing="4">
+                <Button x:Name="BtnThemeDark" Grid.Column="0" Classes="win11-tool" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Dunkel" Click="ThemeTab_Click" Tag="Dark" />
+                <Button x:Name="BtnThemeLight" Grid.Column="1" Classes="win11-tool" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Hell" Click="ThemeTab_Click" Tag="Light" />
+                <Button x:Name="BtnThemeSystem" Grid.Column="2" Classes="win11-tool" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="System" Click="ThemeTab_Click" Tag="System" />
+              </Grid>
+            </Border>
+
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                <TextBlock Text="Dynamische Windows-Akzentfarben verwenden"
+                           FontSize="12"
+                           FontWeight="SemiBold" />
+                <TextBlock Text="Übernimmt die Windows-Akzentfarbe dezent für Rahmen, Buttons und Oberfläche (Fotobühne bleibt farbneutral)."
+                           FontSize="11"
+                           Foreground="{DynamicResource AppMutedTextBrush}"
+                           TextWrapping="Wrap" />
+              </StackPanel>
+              <ToggleSwitch x:Name="DynamicColorsToggle"
+                            Grid.Column="1"
+                            OnContent="Ein"
+                            OffContent="Aus"
+                            VerticalAlignment="Center"
+                            IsCheckedChanged="DynamicColorsToggle_Changed" />
+            </Grid>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+
+      <!-- Card 3: Updates -->
       <StackPanel x:Name="UpdatesSection" Spacing="6" IsVisible="False">
         <TextBlock Text="Updates" FontSize="12" FontWeight="SemiBold" />
-        <Border CornerRadius="6"
-                Padding="12,10"
+        <Border CornerRadius="8"
+                Padding="14,12"
                 Background="{DynamicResource AppCardBrush}"
                 BorderBrush="{DynamicResource AppSubtleBorderBrush}"
                 BorderThickness="1">
@@ -142,7 +141,7 @@
                       Click="CheckUpdates_Click">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <ic:SymbolIcon Symbol="ArrowSync" FontSize="14" />
-                  <TextBlock Text="Jetzt nach Updates suchen" VerticalAlignment="Center" />
+                  <TextBlock Text="Nach Updates suchen" VerticalAlignment="Center" />
                 </StackPanel>
               </Button>
             </Grid>
@@ -159,7 +158,6 @@
                             IsCheckedChanged="AutoCheckUpdatesToggle_Changed" />
             </Grid>
 
-            <!-- Download Progress in Settings -->
             <StackPanel x:Name="UpdateDownloadPanel" IsVisible="False" Spacing="4">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                 <TextBlock x:Name="UpdateProgressLabel"
@@ -176,10 +174,9 @@
                            Minimum="0"
                            Maximum="100"
                            Height="5"
-                           Foreground="{StaticResource CursorYellowBrush}" />
+                           Foreground="{DynamicResource AppAccentBrush}" />
             </StackPanel>
 
-            <!-- Conditional Actions (Install, Release Notes, GitHub link, Reset skipped) -->
             <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
               <Button x:Name="InstallUpdateButton"
                       Classes="accent"
@@ -213,7 +210,7 @@
       </StackPanel>
 
       <!-- Footer Status & Actions -->
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,4,0,0">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
         <TextBlock x:Name="StatusText"
                    Grid.Column="0"
                    FontSize="12"

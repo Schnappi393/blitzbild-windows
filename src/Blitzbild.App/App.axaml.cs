@@ -1,12 +1,10 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
-using Avalonia.Styling;
 using Blitzbild.App.Services;
 using Blitzbild.App.ViewModels;
 using Blitzbild.App.Views;
 using Blitzbild.Core.Persistence;
-using FluentAvalonia.Styling;
 
 namespace Blitzbild.App;
 
@@ -15,44 +13,28 @@ public sealed class App : Application
     public static AppLaunchOptions LaunchOptions { get; set; } = new(false, null);
     public static AvaloniaBitmapService BitmapService { get; } = new();
     public static AppThemeMode CurrentThemeMode { get; private set; } = AppThemeMode.Dark;
+    public static bool UseDynamicWindowsColors { get; private set; } = true;
 
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
     }
 
-    public static void ApplyTheme(AppThemeMode mode)
+    public static void ApplyAppearance(AppThemeMode mode, bool useDynamicWindowsColors)
     {
         CurrentThemeMode = mode;
-        if (Current is not { } app)
+        UseDynamicWindowsColors = useDynamicWindowsColors;
+        if (Current is { } app)
         {
-            return;
-        }
-
-        var faTheme = app.Styles.OfType<FluentAvaloniaTheme>().FirstOrDefault();
-        switch (mode)
-        {
-            case AppThemeMode.Dark:
-                if (faTheme is not null) faTheme.PreferSystemTheme = false;
-                app.RequestedThemeVariant = ThemeVariant.Dark;
-                break;
-
-            case AppThemeMode.Light:
-                if (faTheme is not null) faTheme.PreferSystemTheme = false;
-                app.RequestedThemeVariant = ThemeVariant.Light;
-                break;
-
-            case AppThemeMode.System:
-                app.RequestedThemeVariant = ThemeVariant.Default;
-                if (faTheme is not null) faTheme.PreferSystemTheme = true;
-                break;
+            DynamicThemeService.Apply(app, mode, useDynamicWindowsColors);
         }
     }
 
     public override void OnFrameworkInitializationCompleted()
     {
         var prefs = PreferencesStore.Load();
-        ApplyTheme(prefs.ThemeMode);
+        DynamicThemeService.Initialize(this);
+        ApplyAppearance(prefs.ThemeMode, prefs.UseDynamicWindowsColors);
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {

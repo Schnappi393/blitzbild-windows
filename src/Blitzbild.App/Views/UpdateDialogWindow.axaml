@@ -24,7 +24,7 @@
               BorderThickness="1">
         <ic:SymbolIcon Symbol="ArrowDownload"
                        FontSize="20"
-                       Foreground="{StaticResource CursorYellowBrush}"
+                       Foreground="{DynamicResource AppAccentBrush}"
                        HorizontalAlignment="Center"
                        VerticalAlignment="Center" />
       </Border>
@@ -71,7 +71,7 @@
                     <TextBlock Grid.Column="0"
                                Text="•"
                                FontSize="12"
-                               Foreground="{StaticResource CursorYellowBrush}" />
+                               Foreground="{DynamicResource AppAccentBrush}" />
                     <TextBlock Grid.Column="1"
                                Text="{Binding Text}"
                                FontSize="12"
@@ -93,8 +93,8 @@
     <!-- Read-only install folder warning -->
     <Border IsVisible="{Binding IsReadOnlyWarningVisible}"
             CornerRadius="6"
-            Background="#26FFCF1F"
-            BorderBrush="{StaticResource CursorYellowBrush}"
+            Background="{DynamicResource AppAccentSoftBrush}"
+            BorderBrush="{DynamicResource AppAccentBorderBrush}"
             BorderThickness="1"
             Padding="12,10">
       <StackPanel Spacing="6">
@@ -126,7 +126,7 @@
                    Maximum="100"
                    Value="{Binding DownloadPercent}"
                    Height="6"
-                   Foreground="{StaticResource CursorYellowBrush}" />
+                   Foreground="{DynamicResource AppAccentBrush}" />
     </StackPanel>
 
     <!-- Status when idle -->

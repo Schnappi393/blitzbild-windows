@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Blitzbild.Core.Files;
@@ -15,6 +14,18 @@ public sealed class PhotoReviewService : IDisposable
     {
         PropertyNameCaseInsensitive = true
     };
+
+    private static readonly string[] ExcludedModelKeywords =
+    [
+        "embedding",
+        "tts",
+        "imagen",
+        "veo",
+        "aqa",
+        "audio",
+        "live",
+        "robotics"
+    ];
 
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;
@@ -53,61 +64,42 @@ public sealed class PhotoReviewService : IDisposable
         string? apiKey,
         CancellationToken ct = default)
     {
-        if (provider.RequiresApiKey() && string.IsNullOrWhiteSpace(apiKey))
+        if (string.IsNullOrWhiteSpace(apiKey))
         {
-            throw new AiReviewException($"Hinterlege deinen {provider.DisplayName()}-Schlüssel in den Einstellungen.");
+            throw new AiReviewException($"Hinterlege deinen {provider.DisplayName()}-API-Schlüssel in den Einstellungen.");
         }
 
         var jpegBytes = await Task.Run(() => AiImageEncoder.EncodeSingleReviewJpeg(photo.FullPath, ct), ct);
         var base64 = Convert.ToBase64String(jpegBytes);
-        var dataUrl = "data:image/jpeg;base64," + base64;
 
-        var endpoint = BuildCompletionEndpoint(provider, baseUrl);
+        var resolvedModel = string.IsNullOrWhiteSpace(model) ? provider.DefaultModel() : model.Trim();
+        var endpoint = BuildCompletionEndpoint(baseUrl, resolvedModel);
         using var req = new HttpRequestMessage(HttpMethod.Post, endpoint);
-        var bodyObj = BuildEvaluationRequestBody(provider, model, base64, dataUrl);
-        AttachProviderHeaders(req, provider, apiKey);
+        AttachProviderHeaders(req, apiKey);
+        var bodyObj = BuildEvaluationRequestBody(base64);
         req.Content = new StringContent(JsonSerializer.Serialize(bodyObj), Encoding.UTF8, "application/json");
 
-        HttpResponseMessage response;
-        try
+        using var response = await _http.SendAsync(req, ct);
+        var responseBody = await response.Content.ReadAsStringAsync(ct);
+
+        if (response.StatusCode != HttpStatusCode.OK)
         {
-            response = await _http.SendAsync(req, ct);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch
-        {
-            if (provider.IsLocal())
+            var code = (int)response.StatusCode;
+            if (code is 401 or 403 ||
+                (code == 400 && responseBody.Contains("API_KEY_INVALID", StringComparison.OrdinalIgnoreCase)))
             {
-                throw new AiReviewException(
-                    $"{provider.DisplayName()} antwortet nicht. Prüfe den lokalen Server ({baseUrl}), das geladene Bildmodell und die Modell-ID in den Einstellungen.");
-            }
-            throw;
-        }
-
-        using (response)
-        {
-            var responseBody = await response.Content.ReadAsStringAsync(ct);
-            if (response.StatusCode != HttpStatusCode.OK)
-            {
-                var code = (int)response.StatusCode;
-                if (code == 401)
-                {
-                    throw new AiReviewException($"Der {provider.DisplayName()}-API-Schlüssel ist ungültig oder abgelaufen.");
-                }
-
-                if (code == 429 || responseBody.Contains("insufficient_quota", StringComparison.OrdinalIgnoreCase))
-                {
-                    throw new AiReviewException($"{provider.DisplayName()} meldet Kontingent-/Limitfehler (HTTP {code}). Bereits bewertete Bilder sind gespeichert.");
-                }
-
-                throw new AiReviewException($"{provider.DisplayName()} meldet HTTP {code}. Prüfe Modell, Zugang und verfügbares Kontingent.");
+                throw new AiReviewException($"Der {provider.DisplayName()}-API-Schlüssel ist ungültig oder hat keine Berechtigung.");
             }
 
-            return ParseVerdict(responseBody, provider);
+            if (code == 429 || responseBody.Contains("RESOURCE_EXHAUSTED", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new AiReviewException($"{provider.DisplayName()} meldet Kontingent-/Limitfehler (HTTP {code}). Bereits bewertete Bilder sind gespeichert.");
+            }
+
+            throw new AiReviewException($"{provider.DisplayName()} meldet HTTP {code}. Prüfe Modellnamen, API-Schlüssel und Kontingent.");
         }
+
+        return ParseVerdict(responseBody, provider);
     }
 
     public async Task<IReadOnlyList<string>> FetchAvailableModelsAsync(
@@ -116,23 +108,18 @@ public sealed class PhotoReviewService : IDisposable
         string? apiKey,
         CancellationToken ct = default)
     {
-        if (provider.RequiresApiKey() && string.IsNullOrWhiteSpace(apiKey))
+        if (string.IsNullOrWhiteSpace(apiKey))
         {
-            throw new AiReviewException($"Hinterlege zuerst deinen {provider.DisplayName()}-Schlüssel.");
+            throw new AiReviewException($"Hinterlege zuerst deinen {provider.DisplayName()}-API-Schlüssel.");
         }
 
-        var normalizedBase = baseUrl.Trim().TrimEnd('/');
-        var url = provider switch
-        {
-            AiProvider.OpenAi => "https://api.openai.com/v1/models",
-            AiProvider.Claude => "https://api.anthropic.com/v1/models?limit=1000",
-            AiProvider.LmStudio => $"{normalizedBase}/v1/models",
-            AiProvider.Ollama => $"{normalizedBase}/v1/models",
-            _ => throw new ArgumentOutOfRangeException(nameof(provider))
-        };
+        var normalizedBase = string.IsNullOrWhiteSpace(baseUrl)
+            ? AiSettings.DefaultGeminiBaseUrl
+            : baseUrl.Trim().TrimEnd('/');
+        var url = $"{normalizedBase}/v1beta/models?pageSize=200";
 
         using var req = new HttpRequestMessage(HttpMethod.Get, url);
-        AttachProviderHeaders(req, provider, apiKey);
+        AttachProviderHeaders(req, apiKey);
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeoutCts.CancelAfter(TimeSpan.FromSeconds(15));
@@ -140,29 +127,18 @@ public sealed class PhotoReviewService : IDisposable
         try
         {
             using var response = await _http.SendAsync(req, timeoutCts.Token);
+            var json = await response.Content.ReadAsStringAsync(timeoutCts.Token);
             if (response.StatusCode != HttpStatusCode.OK)
             {
-                if (provider == AiProvider.Ollama)
+                if ((int)response.StatusCode is 401 or 403 ||
+                    json.Contains("API_KEY_INVALID", StringComparison.OrdinalIgnoreCase))
                 {
-                    return await FetchOllamaTagsFallbackAsync(normalizedBase, timeoutCts.Token);
+                    throw new AiReviewException("Der Gemini-API-Schlüssel ist ungültig.");
                 }
-                throw new AiReviewException("Modellliste konnte nicht geprüft werden.");
+                throw new AiReviewException("Gemini-Modellliste konnte nicht abgerufen werden.");
             }
 
-            var json = await response.Content.ReadAsStringAsync(timeoutCts.Token);
-            var ids = ExtractDataIds(json);
-
-            if (provider.IsLocal())
-            {
-                if (ids.Count == 0 && provider == AiProvider.Ollama)
-                {
-                    return await FetchOllamaTagsFallbackAsync(normalizedBase, timeoutCts.Token);
-                }
-                return ids;
-            }
-
-            var idSet = new HashSet<string>(ids, StringComparer.Ordinal);
-            return provider.StableModels().Where(idSet.Contains).ToList();
+            return ExtractGeminiModels(json, provider.StableModels());
         }
         catch (AiReviewException)
         {
@@ -174,105 +150,16 @@ public sealed class PhotoReviewService : IDisposable
         }
         catch
         {
-            if (provider == AiProvider.Ollama)
-            {
-                return await FetchOllamaTagsFallbackAsync(normalizedBase, timeoutCts.Token);
-            }
-            throw new AiReviewException(provider.IsLocal()
-                ? $"Lokaler Server unter {normalizedBase} nicht erreichbar."
-                : "Modellliste konnte nicht geprüft werden.");
+            throw new AiReviewException("Gemini-Modellliste konnte nicht geprüft werden.");
         }
-    }
-
-    private async Task<IReadOnlyList<string>> FetchOllamaTagsFallbackAsync(string normalizedBase, CancellationToken ct)
-    {
-        using var req = new HttpRequestMessage(HttpMethod.Get, $"{normalizedBase}/api/tags");
-        using var response = await _http.SendAsync(req, ct);
-        if (response.StatusCode != HttpStatusCode.OK)
-        {
-            throw new AiReviewException($"Ollama antwortet unter {normalizedBase} nicht.");
-        }
-
-        var json = await response.Content.ReadAsStringAsync(ct);
-        using var doc = JsonDocument.Parse(json);
-        var list = new List<string>();
-        if (doc.RootElement.TryGetProperty("models", out var modelsEl) && modelsEl.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var item in modelsEl.EnumerateArray())
-            {
-                if (item.TryGetProperty("name", out var nameEl) && nameEl.GetString() is { Length: > 0 } name)
-                {
-                    list.Add(name);
-                }
-            }
-        }
-        return list;
     }
 
     public static PhotoVerdict ParseVerdict(string responseJson, AiProvider provider)
     {
-        string? payloadJson = null;
-
         try
         {
-            using var doc = JsonDocument.Parse(responseJson);
-            var root = doc.RootElement;
-
-            switch (provider)
-            {
-                case AiProvider.OpenAi:
-                    if (root.TryGetProperty("output", out var outputEl) && outputEl.ValueKind == JsonValueKind.Array)
-                    {
-                        foreach (var item in outputEl.EnumerateArray())
-                        {
-                            if (!item.TryGetProperty("content", out var contentEl) || contentEl.ValueKind != JsonValueKind.Array)
-                            {
-                                continue;
-                            }
-                            foreach (var part in contentEl.EnumerateArray())
-                            {
-                                if (part.TryGetProperty("text", out var textEl) && textEl.GetString() is { } text)
-                                {
-                                    payloadJson = ExtractJsonObjectSlice(text);
-                                }
-                            }
-                        }
-                    }
-                    break;
-
-                case AiProvider.Claude:
-                    if (root.TryGetProperty("content", out var claudeContent) && claudeContent.ValueKind == JsonValueKind.Array)
-                    {
-                        foreach (var block in claudeContent.EnumerateArray())
-                        {
-                            if (block.TryGetProperty("name", out var nameEl) &&
-                                nameEl.GetString() == "photo_review" &&
-                                block.TryGetProperty("input", out var inputEl))
-                            {
-                                payloadJson = inputEl.GetRawText();
-                                break;
-                            }
-                        }
-                    }
-                    break;
-
-                case AiProvider.LmStudio:
-                case AiProvider.Ollama:
-                    if (root.TryGetProperty("choices", out var choicesEl) &&
-                        choicesEl.ValueKind == JsonValueKind.Array &&
-                        choicesEl.GetArrayLength() > 0)
-                    {
-                        var first = choicesEl[0];
-                        if (first.TryGetProperty("message", out var msgEl) &&
-                            msgEl.TryGetProperty("content", out var contentStrEl) &&
-                            contentStrEl.GetString() is { } rawText)
-                        {
-                            payloadJson = ExtractJsonObjectSlice(rawText);
-                        }
-                    }
-                    break;
-            }
-
+            var payloadText = ExtractGeminiCandidateText(responseJson);
+            var payloadJson = payloadText is not null ? ExtractJsonObjectSlice(payloadText) : null;
             if (payloadJson is not null)
             {
                 var verdict = JsonSerializer.Deserialize<PhotoVerdict>(payloadJson, CaseInsensitiveJson);
@@ -284,10 +171,53 @@ public sealed class PhotoReviewService : IDisposable
         }
         catch (JsonException)
         {
-            // Handled by uniform AiReviewException below.
+            // Handled below.
         }
 
-        throw new AiReviewException("Die KI-Antwort enthält keine vollständige Bewertung. Du kannst die Analyse fortsetzen.");
+        throw new AiReviewException("Die Gemini-Antwort enthält keine vollständige Bewertung. Du kannst die Analyse fortsetzen.");
+    }
+
+    internal static string? ExtractGeminiCandidateText(string responseJson)
+    {
+        using var doc = JsonDocument.Parse(responseJson);
+        var root = doc.RootElement;
+
+        if (!root.TryGetProperty("candidates", out var candidatesEl) ||
+            candidatesEl.ValueKind != JsonValueKind.Array ||
+            candidatesEl.GetArrayLength() == 0)
+        {
+            return null;
+        }
+
+        var firstCandidate = candidatesEl[0];
+        if (!firstCandidate.TryGetProperty("content", out var contentEl) ||
+            !contentEl.TryGetProperty("parts", out var partsEl) ||
+            partsEl.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+
+        var sb = new StringBuilder();
+        foreach (var part in partsEl.EnumerateArray())
+        {
+            if (part.TryGetProperty("thought", out var thoughtEl) &&
+                thoughtEl.ValueKind == JsonValueKind.True)
+            {
+                continue;
+            }
+
+            if (part.TryGetProperty("text", out var textEl) &&
+                textEl.GetString() is { Length: > 0 } text)
+            {
+                if (sb.Length > 0)
+                {
+                    sb.AppendLine();
+                }
+                sb.Append(text);
+            }
+        }
+
+        return sb.Length > 0 ? sb.ToString() : null;
     }
 
     internal static string? ExtractJsonObjectSlice(string raw)
@@ -297,179 +227,138 @@ public sealed class PhotoReviewService : IDisposable
         return a >= 0 && b >= a ? raw[a..(b + 1)] : null;
     }
 
-    internal static string BuildCompletionEndpoint(AiProvider provider, string baseUrl)
+    internal static string BuildCompletionEndpoint(string baseUrl, string model)
     {
-        var normalized = baseUrl.Trim().TrimEnd('/');
-        return provider switch
-        {
-            AiProvider.OpenAi => "https://api.openai.com/v1/responses",
-            AiProvider.Claude => "https://api.anthropic.com/v1/messages",
-            AiProvider.LmStudio => $"{normalized}/v1/chat/completions",
-            AiProvider.Ollama => $"{normalized}/v1/chat/completions",
-            _ => throw new ArgumentOutOfRangeException(nameof(provider))
-        };
+        var normalized = string.IsNullOrWhiteSpace(baseUrl)
+            ? AiSettings.DefaultGeminiBaseUrl
+            : baseUrl.Trim().TrimEnd('/');
+        var safeModel = Uri.EscapeDataString(string.IsNullOrWhiteSpace(model) ? AiProvider.Gemini.DefaultModel() : model.Trim());
+        return $"{normalized}/v1beta/models/{safeModel}:generateContent";
     }
 
-    internal static void AttachProviderHeaders(HttpRequestMessage req, AiProvider provider, string? apiKey)
+    internal static void AttachProviderHeaders(HttpRequestMessage req, string? apiKey)
     {
-        if (provider == AiProvider.OpenAi && !string.IsNullOrEmpty(apiKey))
+        if (!string.IsNullOrWhiteSpace(apiKey))
         {
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
-        }
-        else if (provider == AiProvider.Claude && !string.IsNullOrEmpty(apiKey))
-        {
-            req.Headers.Add("x-api-key", apiKey);
-            req.Headers.Add("anthropic-version", "2023-06-01");
+            req.Headers.TryAddWithoutValidation("x-goog-api-key", apiKey.Trim());
         }
     }
 
-    private static object BuildEvaluationRequestBody(AiProvider provider, string model, string base64, string dataUrl)
+    private static object BuildEvaluationRequestBody(string base64)
     {
-        var numeric = new Dictionary<string, object> { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 100 };
-        var props = new Dictionary<string, object>
-        {
-            ["composition"] = numeric,
-            ["light"] = numeric,
-            ["moment"] = numeric,
-            ["craft"] = numeric,
-            ["reason"] = new Dictionary<string, object> { ["type"] = "string" }
-        };
         var schema = new Dictionary<string, object>
         {
-            ["type"] = "object",
-            ["properties"] = props,
-            ["required"] = new[] { "composition", "light", "moment", "craft", "reason" },
-            ["additionalProperties"] = false
+            ["type"] = "OBJECT",
+            ["properties"] = new Dictionary<string, object>
+            {
+                ["composition"] = new Dictionary<string, object> { ["type"] = "INTEGER" },
+                ["light"] = new Dictionary<string, object> { ["type"] = "INTEGER" },
+                ["moment"] = new Dictionary<string, object> { ["type"] = "INTEGER" },
+                ["craft"] = new Dictionary<string, object> { ["type"] = "INTEGER" },
+                ["reason"] = new Dictionary<string, object> { ["type"] = "STRING" }
+            },
+            ["required"] = new[] { "composition", "light", "moment", "craft", "reason" }
         };
 
-        return provider switch
+        return new Dictionary<string, object>
         {
-            AiProvider.OpenAi => new Dictionary<string, object>
+            ["systemInstruction"] = new Dictionary<string, object>
             {
-                ["model"] = model,
-                ["store"] = false,
-                ["instructions"] = EditorialRubric,
-                ["input"] = new object[]
+                ["parts"] = new object[]
                 {
-                    new Dictionary<string, object>
-                    {
-                        ["role"] = "user",
-                        ["content"] = new object[]
-                        {
-                            new Dictionary<string, object>
-                            {
-                                ["type"] = "input_image",
-                                ["image_url"] = dataUrl,
-                                ["detail"] = "high"
-                            }
-                        }
-                    }
-                },
-                ["text"] = new Dictionary<string, object>
-                {
-                    ["format"] = new Dictionary<string, object>
-                    {
-                        ["type"] = "json_schema",
-                        ["name"] = "photo_review",
-                        ["strict"] = true,
-                        ["schema"] = schema
-                    }
-                },
-                ["max_output_tokens"] = 2200
-            },
-
-            AiProvider.Claude => new Dictionary<string, object>
-            {
-                ["model"] = model,
-                ["system"] = EditorialRubric,
-                ["max_tokens"] = 900,
-                ["messages"] = new object[]
-                {
-                    new Dictionary<string, object>
-                    {
-                        ["role"] = "user",
-                        ["content"] = new object[]
-                        {
-                            new Dictionary<string, object>
-                            {
-                                ["type"] = "image",
-                                ["source"] = new Dictionary<string, object>
-                                {
-                                    ["type"] = "base64",
-                                    ["media_type"] = "image/jpeg",
-                                    ["data"] = base64
-                                }
-                            }
-                        }
-                    }
-                },
-                ["tools"] = new object[]
-                {
-                    new Dictionary<string, object>
-                    {
-                        ["name"] = "photo_review",
-                        ["description"] = "Fotografisches Urteil",
-                        ["input_schema"] = schema
-                    }
-                },
-                ["tool_choice"] = new Dictionary<string, object>
-                {
-                    ["type"] = "tool",
-                    ["name"] = "photo_review"
+                    new Dictionary<string, object> { ["text"] = EditorialRubric }
                 }
             },
-
-            AiProvider.LmStudio or AiProvider.Ollama => new Dictionary<string, object>
+            ["contents"] = new object[]
             {
-                ["model"] = model,
+                new Dictionary<string, object>
+                {
+                    ["role"] = "user",
+                    ["parts"] = new object[]
+                    {
+                        new Dictionary<string, object>
+                        {
+                            ["inlineData"] = new Dictionary<string, object>
+                            {
+                                ["mimeType"] = "image/jpeg",
+                                ["data"] = base64
+                            }
+                        },
+                        new Dictionary<string, object>
+                        {
+                            ["text"] = "Bewerte dieses Bild."
+                        }
+                    }
+                }
+            },
+            ["generationConfig"] = new Dictionary<string, object>
+            {
                 ["temperature"] = 0.2,
-                ["max_tokens"] = 850,
-                ["messages"] = new object[]
-                {
-                    new Dictionary<string, object>
-                    {
-                        ["role"] = "system",
-                        ["content"] = EditorialRubric + " Gib ausschließlich ein JSON-Objekt aus."
-                    },
-                    new Dictionary<string, object>
-                    {
-                        ["role"] = "user",
-                        ["content"] = new object[]
-                        {
-                            new Dictionary<string, object>
-                            {
-                                ["type"] = "image_url",
-                                ["image_url"] = new Dictionary<string, object> { ["url"] = dataUrl }
-                            },
-                            new Dictionary<string, object>
-                            {
-                                ["type"] = "text",
-                                ["text"] = "Bewerte dieses Bild."
-                            }
-                        }
-                    }
-                }
-            },
-
-            _ => throw new ArgumentOutOfRangeException(nameof(provider))
+                ["responseMimeType"] = "application/json",
+                ["responseSchema"] = schema
+            }
         };
     }
 
-    private static List<string> ExtractDataIds(string json)
+    internal static IReadOnlyList<string> ExtractGeminiModels(string json, IReadOnlyList<string> preferredOrder)
     {
-        var ids = new List<string>();
+        var found = new HashSet<string>(StringComparer.Ordinal);
         using var doc = JsonDocument.Parse(json);
-        if (doc.RootElement.TryGetProperty("data", out var dataEl) && dataEl.ValueKind == JsonValueKind.Array)
+        if (doc.RootElement.TryGetProperty("models", out var modelsEl) && modelsEl.ValueKind == JsonValueKind.Array)
         {
-            foreach (var item in dataEl.EnumerateArray())
+            foreach (var item in modelsEl.EnumerateArray())
             {
-                if (item.TryGetProperty("id", out var idEl) && idEl.GetString() is { Length: > 0 } id)
+                var rawName = item.TryGetProperty("name", out var nameEl) ? nameEl.GetString() : null;
+                if (string.IsNullOrWhiteSpace(rawName) ||
+                    !rawName.StartsWith("models/gemini-", StringComparison.OrdinalIgnoreCase))
                 {
-                    ids.Add(id);
+                    continue;
                 }
+
+                var modelId = rawName["models/".Length..];
+                if (ExcludedModelKeywords.Any(kw => modelId.Contains(kw, StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
+
+                if (!SupportsGenerateContent(item))
+                {
+                    continue;
+                }
+
+                found.Add(modelId);
             }
         }
-        return ids;
+
+        var ordered = new List<string>(found.Count);
+        foreach (var preferred in preferredOrder)
+        {
+            if (found.Remove(preferred))
+            {
+                ordered.Add(preferred);
+            }
+        }
+
+        ordered.AddRange(found.OrderByDescending(m => m, StringComparer.OrdinalIgnoreCase));
+        return ordered;
+    }
+
+    private static bool SupportsGenerateContent(JsonElement modelElement)
+    {
+        if (!modelElement.TryGetProperty("supportedGenerationMethods", out var methodsEl) ||
+            methodsEl.ValueKind != JsonValueKind.Array)
+        {
+            return false;
+        }
+
+        foreach (var method in methodsEl.EnumerateArray())
+        {
+            if (string.Equals(method.GetString(), "generateContent", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     public void Dispose()
