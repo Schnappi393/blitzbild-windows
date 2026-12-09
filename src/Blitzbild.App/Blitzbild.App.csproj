@@ -3,7 +3,7 @@
     <OutputType>WinExe</OutputType>
     <AssemblyName>Blitzbild</AssemblyName>
     <RootNamespace>Blitzbild.App</RootNamespace>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <Product>Blitzbild</Product>
     <Description>Schnelle Kontaktbogen- und Fotobuch-Kurations-App für Windows</Description>
     <ApplicationIcon>Assets/Blitzbild.ico</ApplicationIcon>

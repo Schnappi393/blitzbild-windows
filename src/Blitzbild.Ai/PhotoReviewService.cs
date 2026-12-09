@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Blitzbild.Core.Diagnostics;
 using Blitzbild.Core.Files;
 
 namespace Blitzbild.Ai;
@@ -85,6 +86,11 @@ public sealed class PhotoReviewService : IDisposable
         if (response.StatusCode != HttpStatusCode.OK)
         {
             var code = (int)response.StatusCode;
+            AppDiagnostics.Error(
+                "Gemini",
+                $"Einzelbild-Bewertung HTTP {code} für '{photo.FileName}' (Modell: {resolvedModel})",
+                TruncateForLog(responseBody));
+
             if (code is 401 or 403 ||
                 (code == 400 && responseBody.Contains("API_KEY_INVALID", StringComparison.OrdinalIgnoreCase)))
             {
@@ -130,6 +136,10 @@ public sealed class PhotoReviewService : IDisposable
             var json = await response.Content.ReadAsStringAsync(timeoutCts.Token);
             if (response.StatusCode != HttpStatusCode.OK)
             {
+                AppDiagnostics.Warning(
+                    "Gemini",
+                    $"Modellliste konnte nicht abgerufen werden (HTTP {(int)response.StatusCode})",
+                    TruncateForLog(json));
                 if ((int)response.StatusCode is 401 or 403 ||
                     json.Contains("API_KEY_INVALID", StringComparison.OrdinalIgnoreCase))
                 {
@@ -138,7 +148,9 @@ public sealed class PhotoReviewService : IDisposable
                 throw new AiReviewException("Gemini-Modellliste konnte nicht abgerufen werden.");
             }
 
-            return ExtractGeminiModels(json, provider.StableModels());
+            var models = ExtractGeminiModels(json, provider.StableModels());
+            AppDiagnostics.Info("Gemini", $"{models.Count} Gemini-Modelle geladen.");
+            return models;
         }
         catch (AiReviewException)
         {
@@ -148,8 +160,9 @@ public sealed class PhotoReviewService : IDisposable
         {
             throw;
         }
-        catch
+        catch (Exception ex)
         {
+            AppDiagnostics.Warning("Gemini", "Gemini-Modellliste konnte nicht geprüft werden.", exception: ex);
             throw new AiReviewException("Gemini-Modellliste konnte nicht geprüft werden.");
         }
     }
@@ -169,12 +182,24 @@ public sealed class PhotoReviewService : IDisposable
                 }
             }
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
-            // Handled below.
+            AppDiagnostics.Warning("Gemini", "Ungültiges JSON in Einzelbild-Antwort", TruncateForLog(responseJson), ex);
         }
 
+        AppDiagnostics.Warning("Gemini", "Gemini-Antwort enthielt keine vollständige Bewertung.", TruncateForLog(responseJson));
         throw new AiReviewException("Die Gemini-Antwort enthält keine vollständige Bewertung. Du kannst die Analyse fortsetzen.");
+    }
+
+    private static string TruncateForLog(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return string.Empty;
+        }
+
+        const int maxLen = 600;
+        return text.Length <= maxLen ? text : string.Concat(text.AsSpan(0, maxLen), " …");
     }
 
     internal static string? ExtractGeminiCandidateText(string responseJson)

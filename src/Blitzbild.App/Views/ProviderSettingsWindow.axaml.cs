@@ -16,6 +16,7 @@ public partial class ProviderSettingsWindow : Window
     private readonly Action<AppThemeMode>? _onThemeChanged;
     private readonly Action<bool>? _onDynamicColorsChanged;
     private readonly UpdateViewModel? _updater;
+    private readonly Action? _onOpenDiagnostics;
 
     private AiSettings _settings = new();
     private AppThemeMode _themeMode = AppThemeMode.Dark;
@@ -48,7 +49,8 @@ public partial class ProviderSettingsWindow : Window
         Action<AppThemeMode>? onThemeChanged = null,
         bool initialDynamicColors = true,
         Action<bool>? onDynamicColorsChanged = null,
-        UpdateViewModel? updater = null) : this()
+        UpdateViewModel? updater = null,
+        Action? onOpenDiagnostics = null) : this()
     {
         _ = initialProvider;
         _settingsStore = settingsStore;
@@ -59,6 +61,8 @@ public partial class ProviderSettingsWindow : Window
         _useDynamicColors = initialDynamicColors;
         _onDynamicColorsChanged = onDynamicColorsChanged;
         _updater = updater;
+        _onOpenDiagnostics = onOpenDiagnostics;
+        OpenDiagnosticsButton.IsVisible = onOpenDiagnostics is not null;
 
         if (_updater is not null)
         {
@@ -329,6 +333,8 @@ public partial class ProviderSettingsWindow : Window
             btn.Classes.Remove("active");
         }
     }
+
+    private void OpenDiagnostics_Click(object? sender, RoutedEventArgs e) => _onOpenDiagnostics?.Invoke();
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {

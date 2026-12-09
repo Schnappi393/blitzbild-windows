@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Blitzbild.Core.Diagnostics;
 using Blitzbild.Core.Files;
 
 namespace Blitzbild.Ai;
@@ -70,6 +71,10 @@ public sealed class BookComparisonService : IDisposable
         if (response.StatusCode != HttpStatusCode.OK)
         {
             var code = (int)response.StatusCode;
+            AppDiagnostics.Error(
+                "Gemini",
+                $"Variantenvergleich fehlgeschlagen (HTTP {code}, Modell: {resolvedModel})",
+                body.Length <= 600 ? body : string.Concat(body.AsSpan(0, 600), " …"));
             if (code is 401 or 403 ||
                 (code == 400 && body.Contains("API_KEY_INVALID", StringComparison.OrdinalIgnoreCase)))
             {
@@ -96,11 +101,12 @@ public sealed class BookComparisonService : IDisposable
                 }
             }
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
-            // Handled below.
+            AppDiagnostics.Warning("Gemini", "Ungültiges JSON in Vergleichs-Antwort", exception: ex);
         }
 
+        AppDiagnostics.Warning("Gemini", $"Gemini lieferte keine vollständige Rangfolge für {photoCount} Varianten.");
         throw new AiReviewException("Gemini hat keine vollständige Rangfolge geliefert. Bitte erneut vergleichen.");
     }
 

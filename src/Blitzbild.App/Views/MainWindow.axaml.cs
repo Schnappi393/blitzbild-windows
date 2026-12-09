@@ -30,6 +30,7 @@ public partial class MainWindow : Window
     private bool _dragInProgress;
     private PhotoTileViewModel? _currentDropTarget;
     private bool _modalOpen;
+    private DiagnosticsWindow? _diagnosticsWindow;
 
     public MainWindow()
     {
@@ -38,7 +39,12 @@ public partial class MainWindow : Window
         ConfigureWindowSurface();
         ActualThemeVariantChanged += (_, _) => ApplySurfaceBrush();
         DynamicThemeService.PaletteChanged += ApplySurfaceBrush;
-        Closed += (_, _) => DynamicThemeService.PaletteChanged -= ApplySurfaceBrush;
+        Closed += (_, _) =>
+        {
+            DynamicThemeService.PaletteChanged -= ApplySurfaceBrush;
+            _diagnosticsWindow?.Close();
+            _diagnosticsWindow = null;
+        };
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
         CurrentDetailPane.AddHandler(PointerWheelChangedEvent, OnZoomPointerWheelChanged, RoutingStrategies.Tunnel);
         GridScrollViewer.AddHandler(PointerWheelChangedEvent, OnZoomPointerWheelChanged, RoutingStrategies.Tunnel);
@@ -98,6 +104,7 @@ public partial class MainWindow : Window
         vm.RequestOpenBookEditor += async (books, activeId) => await OpenBookEditorAsync(books, activeId);
         vm.RequestOpenCommandPalette += async () => await OpenCommandPaletteAsync();
         vm.RequestOpenSettings += async provider => await OpenSettingsAsync(provider);
+        vm.RequestOpenDiagnostics += OpenDiagnosticsWindow;
         vm.RequestConfirmDelete += async photo => await ConfirmAndDeleteAsync(photo);
         vm.RequestShowError += async message => await ShowErrorAsync(message);
         vm.RequestOpenSystemFolder += OpenSystemFolder;
@@ -288,7 +295,8 @@ public partial class MainWindow : Window
                 vm.SetThemeMode,
                 vm.UseDynamicWindowsColors,
                 vm.SetDynamicWindowsColors,
-                vm.Updater);
+                vm.Updater,
+                OpenDiagnosticsWindow);
             await dialog.ShowDialog(this);
         }
         finally
@@ -357,6 +365,33 @@ public partial class MainWindow : Window
         {
             // Ignore shell launch errors if environment lacks a file manager.
         }
+    }
+
+    private void OpenDiagnosticsWindow()
+    {
+        if (ViewModel is not { } vm)
+        {
+            return;
+        }
+
+        if (_diagnosticsWindow is { IsVisible: true })
+        {
+            _diagnosticsWindow.RefreshSnapshotAndEntries();
+            _diagnosticsWindow.Activate();
+            return;
+        }
+
+        var win = new DiagnosticsWindow(vm.CaptureDiagnosticsSnapshot);
+        win.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_diagnosticsWindow, win))
+            {
+                _diagnosticsWindow = null;
+            }
+        };
+        _diagnosticsWindow = win;
+        win.Show();
+        win.Activate();
     }
 
     private async Task OpenUpdateDialogAsync()
@@ -579,6 +614,13 @@ public partial class MainWindow : Window
         if (ctrl && shift && !alt && e.Key == Key.T)
         {
             vm.CycleTheme();
+            e.Handled = true;
+            return;
+        }
+
+        if (ctrl && shift && !alt && e.Key == Key.D)
+        {
+            OpenDiagnosticsWindow();
             e.Handled = true;
             return;
         }

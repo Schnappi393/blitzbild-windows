@@ -1,9 +1,12 @@
 using System.Collections.ObjectModel;
+using System.Runtime.InteropServices;
+using Avalonia.Threading;
 using Blitzbild.Ai;
 using Blitzbild.App.Services;
 using Blitzbild.App.Views;
 using Blitzbild.Core.Books;
 using Blitzbild.Core.Commands;
+using Blitzbild.Core.Diagnostics;
 using Blitzbild.Core.Export;
 using Blitzbild.Core.Files;
 using Blitzbild.Core.Geometry;
@@ -67,6 +70,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ? new SimulatedUpdateService()
             : new GitHubUpdateService();
         Updater = new UpdateViewModel(updateService, _preferences, SchedulePreferencesSave);
+
+        _diagnosticErrorCount = AppDiagnostics.Default.ErrorCount;
+        _diagnosticWarningCount = AppDiagnostics.Default.WarningCount;
+        AppDiagnostics.Default.EntryAdded += OnDiagnosticEntryAdded;
+        AppDiagnostics.Default.Cleared += OnDiagnosticsCleared;
     }
 
     public UpdateViewModel Updater { get; }
@@ -78,6 +86,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public event Action<IReadOnlyList<BookDefinition>, string>? RequestOpenBookEditor;
     public event Action? RequestOpenCommandPalette;
     public event Action<AiProvider>? RequestOpenSettings;
+    public event Action? RequestOpenDiagnostics;
     public event Action<PhotoItem>? RequestConfirmDelete;
     public event Action<string>? RequestShowError;
     public event Action<string>? RequestOpenSystemFolder;
@@ -295,6 +304,22 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private bool _useDynamicWindowsColors = true;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDiagnosticErrors))]
+    [NotifyPropertyChangedFor(nameof(DiagnosticsTooltip))]
+    private int _diagnosticErrorCount;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DiagnosticsTooltip))]
+    private int _diagnosticWarningCount;
+
+    public bool HasDiagnosticErrors => DiagnosticErrorCount > 0;
+    public string DiagnosticsTooltip => DiagnosticErrorCount > 0
+        ? $"Diagnose, Fehler & Logs ({DiagnosticErrorCount} Fehler · Strg+Umschalt+D)"
+        : DiagnosticWarningCount > 0
+            ? $"Diagnose, Fehler & Logs ({DiagnosticWarningCount} Warnungen · Strg+Umschalt+D)"
+            : "Diagnose, Fehler & Logs (Strg+Umschalt+D)";
 
     public bool IsDarkThemeMode => ThemeMode == AppThemeMode.Dark;
     public bool IsLightThemeMode => ThemeMode == AppThemeMode.Light;
@@ -579,6 +604,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             case SheetCommandId.CheckForUpdates:
                 _ = CheckForUpdatesFromCommandAsync();
                 break;
+            case SheetCommandId.OpenDiagnostics:
+                OpenDiagnostics();
+                break;
             case SheetCommandId.Preview:
                 TogglePreview();
                 break;
@@ -688,6 +716,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public void OpenSettings() => RequestOpenSettings?.Invoke(AiProvider.Gemini);
 
     [RelayCommand]
+    public void OpenDiagnostics() => RequestOpenDiagnostics?.Invoke();
+
+    [RelayCommand]
     public void ToggleSidebar()
     {
         IsSidebarOpen = !IsSidebarOpen;
@@ -770,7 +801,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         if (provider.RequiresApiKey() && string.IsNullOrWhiteSpace(_secretStore.ReadKey(provider)))
         {
-            RequestShowError?.Invoke($"Bitte hinterlege zuerst deinen {provider.DisplayName()}-API-Schlüssel in den Einstellungen.");
+            NotifyError("Gemini", $"Bitte hinterlege zuerst deinen {provider.DisplayName()}-API-Schlüssel in den Einstellungen.");
             RequestOpenSettings?.Invoke(provider);
             return;
         }
@@ -1158,11 +1189,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _session.RememberExportFolder(destination);
             SaveFolderState();
             LastExportFolder = destination;
+            AppDiagnostics.Info("Export", $"Export abgeschlossen ({picks.Count} Bilder): {destination}");
             RequestOpenSystemFolder?.Invoke(destination);
         }
         catch (Exception ex)
         {
-            RequestShowError?.Invoke($"Export fehlgeschlagen: {ex.Message}");
+            NotifyError("Export", $"Export fehlgeschlagen: {ex.Message}", ex);
         }
         finally
         {
@@ -1307,10 +1339,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         try
         {
             await Task.Run(() => _recycleBin.MoveToRecycleBin(photo.FullPath));
+            AppDiagnostics.Info("Dateien", $"In Papierkorb verschoben: {photo.FileName}");
         }
         catch (Exception ex)
         {
-            RequestShowError?.Invoke(ex.Message);
+            NotifyError("Dateien", ex.Message, ex);
             return;
         }
 
@@ -1759,6 +1792,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
 
             _session = new FolderSession(folderPath, result.photos, result.state);
+            AppDiagnostics.Info("Ordner", $"Ordner geöffnet: {folderPath} ({result.photos.Count} Bilder)");
             SortByRank = false;
             RebuildVisibleItems();
 
@@ -1777,6 +1811,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
+            AppDiagnostics.Error("Ordner", $"Ordner konnte nicht gelesen werden: {folderPath}", exception: ex);
             FolderError = $"Ordner konnte nicht gelesen werden: {ex.Message}";
         }
         finally
@@ -1829,6 +1864,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         AiCurrentFile = string.Empty;
         IsAiReviewRunning = true;
         RebuildVisibleItems(preferredFileName: ActivePhoto?.FileName);
+        AppDiagnostics.Info(
+            "Gemini",
+            $"Starte Gemini-Bewertung: {pending.Count} offen, {requestedPhotos.Count - pending.Count} aus Cache (Modell: {model}).");
 
         try
         {
@@ -1875,6 +1913,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 catch (AiReviewException ex) when (ex.Message.Contains("Vorschau", StringComparison.OrdinalIgnoreCase))
                 {
                     // Skip unreadable image file and continue batch.
+                    AppDiagnostics.Warning("Gemini", $"Bild übersprungen: {photo.FileName}", exception: ex);
                     AiProcessed++;
                 }
             }
@@ -1882,6 +1921,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (_aiRunToken == token && !cts.IsCancellationRequested)
             {
                 IsAiReviewRunning = false;
+                AppDiagnostics.Info("Gemini", $"Gemini-Bewertung abgeschlossen ({AiProcessed}/{AiTotal}).");
                 RebuildVisibleItems(preferredFileName: ActivePhoto?.FileName);
             }
         }
@@ -1890,6 +1930,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (_aiRunToken == token)
             {
                 IsAiReviewRunning = false;
+                AppDiagnostics.Info("Gemini", "Gemini-Bewertung abgebrochen.");
             }
         }
         catch (Exception ex)
@@ -1897,7 +1938,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (_aiRunToken == token)
             {
                 IsAiReviewRunning = false;
-                RequestShowError?.Invoke(ex.Message);
+                NotifyError("Gemini", ex.Message, ex);
             }
         }
     }
@@ -2311,6 +2352,80 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
+    public DiagnosticSystemSnapshot CaptureDiagnosticsSnapshot()
+    {
+        string? aiModel = null;
+        var hasApiKey = false;
+        try
+        {
+            aiModel = _aiSettingsStore.Load().GetModel(AiProvider.Gemini);
+            hasApiKey = !string.IsNullOrWhiteSpace(_secretStore.ReadKey(AiProvider.Gemini));
+        }
+        catch
+        {
+            // Snapshot capture must never fail on corrupted settings/secret reads.
+        }
+
+        return new DiagnosticSystemSnapshot(
+            AppVersion: AppVersionProvider.GetCurrentVersion().ToString(),
+            OsDescription: RuntimeInformation.OSDescription,
+            RuntimeVersion: RuntimeInformation.FrameworkDescription,
+            ProcessArchitecture: RuntimeInformation.ProcessArchitecture.ToString(),
+            SoftwareRender: App.LaunchOptions.SoftwareRender,
+            OpenTabsCount: SidebarFolders.Count,
+            ActiveFolder: CurrentFolderPath,
+            LoadedPhotoCount: Items.Count,
+            AiModel: aiModel,
+            HasGeminiApiKey: hasApiKey,
+            LogFilePath: AppDiagnostics.Default.LogFilePath);
+    }
+
+    private void NotifyError(string category, string message, Exception? ex = null)
+    {
+        AppDiagnostics.Error(category, message, exception: ex);
+        RequestShowError?.Invoke(message);
+    }
+
+    private void OnDiagnosticEntryAdded(DiagnosticEntry entry)
+    {
+        if (entry.Level == DiagnosticLevel.Info)
+        {
+            return;
+        }
+
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            UpdateDiagnosticCounts();
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(UpdateDiagnosticCounts);
+        }
+    }
+
+    private void OnDiagnosticsCleared()
+    {
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            UpdateDiagnosticCounts();
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(UpdateDiagnosticCounts);
+        }
+    }
+
+    private void UpdateDiagnosticCounts()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        DiagnosticErrorCount = AppDiagnostics.Default.ErrorCount;
+        DiagnosticWarningCount = AppDiagnostics.Default.WarningCount;
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -2319,6 +2434,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         _disposed = true;
+        AppDiagnostics.Default.EntryAdded -= OnDiagnosticEntryAdded;
+        AppDiagnostics.Default.Cleared -= OnDiagnosticsCleared;
         StopAnalysis();
         _scanCts?.Cancel();
         _scanCts?.Dispose();

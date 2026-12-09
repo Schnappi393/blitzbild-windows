@@ -1,0 +1,298 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ic="using:FluentIcons.Avalonia"
+        xmlns:diag="using:Blitzbild.Core.Diagnostics"
+        x:Class="Blitzbild.App.Views.DiagnosticsWindow"
+        Title="Diagnose, Fehler &amp; Logs"
+        Width="820"
+        Height="600"
+        MinWidth="660"
+        MinHeight="460"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppSurfaceBrush}">
+  <Grid Margin="18" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="12">
+    <!-- Row 0: Header & Counters -->
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+        <ic:SymbolIcon Symbol="Pulse" FontSize="22" Foreground="{DynamicResource AppAccentBrush}" />
+        <StackPanel Spacing="1">
+          <TextBlock Text="Diagnose, Fehler &amp; Logs" FontSize="18" FontWeight="Bold" />
+          <TextBlock x:Name="SubtitleText"
+                     Text="Laufzeitprotokoll · API-Schlüssel werden automatisch geschwärzt"
+                     FontSize="11.5"
+                     Foreground="{DynamicResource AppMutedTextBrush}" />
+        </StackPanel>
+      </StackPanel>
+
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Border CornerRadius="6"
+                Padding="10,4"
+                Background="#24E81123"
+                BorderBrush="#66E81123"
+                BorderThickness="1">
+          <TextBlock x:Name="ErrorCountText"
+                     Text="0 Fehler"
+                     FontSize="12"
+                     FontWeight="SemiBold"
+                     Foreground="#FFE81123" />
+        </Border>
+        <Border CornerRadius="6"
+                Padding="10,4"
+                Background="#24E69F00"
+                BorderBrush="#66E69F00"
+                BorderThickness="1">
+          <TextBlock x:Name="WarningCountText"
+                     Text="0 Warnungen"
+                     FontSize="12"
+                     FontWeight="SemiBold"
+                     Foreground="#FFD98E00" />
+        </Border>
+        <Border CornerRadius="6"
+                Padding="10,4"
+                Background="{DynamicResource AppCardBrush}"
+                BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+                BorderThickness="1">
+          <TextBlock x:Name="TotalCountText"
+                     Text="0 Einträge"
+                     FontSize="12"
+                     Foreground="{DynamicResource AppMutedTextBrush}" />
+        </Border>
+      </StackPanel>
+    </Grid>
+
+    <!-- Row 1: System Snapshot -->
+    <Border Grid.Row="1"
+            CornerRadius="8"
+            Padding="12,10"
+            Background="{DynamicResource AppCardBrush}"
+            BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+            BorderThickness="1">
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="18" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="4">
+        <StackPanel Grid.Row="0" Grid.Column="0" Orientation="Horizontal" Spacing="6">
+          <TextBlock Text="Version:" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AppMutedTextBrush}" />
+          <TextBlock x:Name="SnapshotVersionText" FontSize="11.5" />
+        </StackPanel>
+        <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal" Spacing="6">
+          <TextBlock Text="System:" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AppMutedTextBrush}" />
+          <TextBlock x:Name="SnapshotOsText" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <StackPanel Grid.Row="2" Grid.Column="0" Orientation="Horizontal" Spacing="6">
+          <TextBlock Text="Grafik:" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AppMutedTextBrush}" />
+          <TextBlock x:Name="SnapshotRenderText" FontSize="11.5" />
+        </StackPanel>
+        <StackPanel Grid.Row="3" Grid.Column="0" Orientation="Horizontal" Spacing="6">
+          <TextBlock Text="Ordner / Fotos:" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AppMutedTextBrush}" />
+          <TextBlock x:Name="SnapshotWorkspaceText" FontSize="11.5" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="6">
+          <TextBlock Text=".NET:" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AppMutedTextBrush}" />
+          <TextBlock x:Name="SnapshotRuntimeText" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="6">
+          <TextBlock Text="Aktiver Ordner:" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AppMutedTextBrush}" />
+          <TextBlock x:Name="SnapshotFolderText" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="6">
+          <TextBlock Text="Gemini:" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AppMutedTextBrush}" />
+          <TextBlock x:Name="SnapshotGeminiText" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+        <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Spacing="6">
+          <TextBlock Text="Log-Datei:" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AppMutedTextBrush}" />
+          <TextBlock x:Name="SnapshotLogPathText" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Row 2: Filter & Search -->
+    <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+        <Button x:Name="FilterAllButton"
+                Classes="win11-tool active"
+                Content="Alle"
+                Padding="10,5"
+                Click="FilterAll_Click" />
+        <Button x:Name="FilterErrorButton"
+                Classes="win11-tool"
+                Content="Fehler"
+                Padding="10,5"
+                Click="FilterError_Click" />
+        <Button x:Name="FilterWarningButton"
+                Classes="win11-tool"
+                Content="Warnungen"
+                Padding="10,5"
+                Click="FilterWarning_Click" />
+        <Button x:Name="FilterInfoButton"
+                Classes="win11-tool"
+                Content="Info"
+                Padding="10,5"
+                Click="FilterInfo_Click" />
+      </StackPanel>
+
+      <TextBox x:Name="SearchBox"
+               Grid.Column="1"
+               Watermark="Logs durchsuchen (Kategorie, Meldung, Details) …"
+               CornerRadius="6"
+               TextChanged="SearchBox_TextChanged" />
+
+      <CheckBox x:Name="AutoScrollCheck"
+                Grid.Column="2"
+                Content="Auto-Scroll"
+                IsChecked="True"
+                VerticalAlignment="Center" />
+    </Grid>
+
+    <!-- Row 3: Live Log List -->
+    <Border Grid.Row="3"
+            CornerRadius="8"
+            Background="{DynamicResource AppCardBrush}"
+            BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+            BorderThickness="1">
+      <Panel>
+        <TextBlock x:Name="EmptyStateText"
+                   Text="Keine passenden Diagnose-Einträge vorhanden."
+                   FontSize="13"
+                   Foreground="{DynamicResource AppMutedTextBrush}"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"
+                   IsVisible="False" />
+
+        <ScrollViewer x:Name="LogScrollViewer"
+                      Padding="6"
+                      HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto">
+          <ItemsControl x:Name="LogItemsControl">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="diag:DiagnosticEntry">
+                <Border Margin="2,3"
+                        Padding="10,8"
+                        CornerRadius="6"
+                        Background="{DynamicResource AppChromeBrush}"
+                        BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+                        BorderThickness="1">
+                  <StackPanel Spacing="4">
+                    <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="8">
+                      <!-- Level Badge -->
+                      <Panel Grid.Column="0" VerticalAlignment="Center">
+                        <Border IsVisible="{Binding IsError}"
+                                CornerRadius="4"
+                                Padding="6,2"
+                                Background="#2CE81123">
+                          <TextBlock Text="{Binding LevelLabel}"
+                                     FontSize="10.5"
+                                     FontWeight="Bold"
+                                     Foreground="#FFE81123" />
+                        </Border>
+                        <Border IsVisible="{Binding IsWarning}"
+                                CornerRadius="4"
+                                Padding="6,2"
+                                Background="#2CE69F00">
+                          <TextBlock Text="{Binding LevelLabel}"
+                                     FontSize="10.5"
+                                     FontWeight="Bold"
+                                     Foreground="#FFD98E00" />
+                        </Border>
+                        <Border IsVisible="{Binding IsInfo}"
+                                CornerRadius="4"
+                                Padding="6,2"
+                                Background="{DynamicResource AppCardBrush}"
+                                BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+                                BorderThickness="1">
+                          <TextBlock Text="{Binding LevelLabel}"
+                                     FontSize="10.5"
+                                     FontWeight="SemiBold"
+                                     Foreground="{DynamicResource AppMutedTextBrush}" />
+                        </Border>
+                      </Panel>
+
+                      <TextBlock Grid.Column="1"
+                                 Text="{Binding TimestampText}"
+                                 FontFamily="Consolas, monospace"
+                                 FontSize="11.5"
+                                 Foreground="{DynamicResource AppMutedTextBrush}"
+                                 VerticalAlignment="Center" />
+
+                      <Border Grid.Column="2"
+                              CornerRadius="4"
+                              Padding="6,2"
+                              Background="{DynamicResource AppCardBrush}"
+                              BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+                              BorderThickness="1"
+                              VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Category}"
+                                   FontSize="11"
+                                   FontWeight="SemiBold" />
+                      </Border>
+
+                      <TextBlock Grid.Column="3"
+                                 Text="{Binding Message}"
+                                 FontSize="12.5"
+                                 FontWeight="SemiBold"
+                                 TextWrapping="Wrap"
+                                 VerticalAlignment="Center" />
+                    </Grid>
+
+                    <SelectableTextBlock IsVisible="{Binding HasDetails}"
+                                         Text="{Binding Details}"
+                                         FontFamily="Consolas, monospace"
+                                         FontSize="11"
+                                         TextWrapping="Wrap"
+                                         Foreground="{DynamicResource AppMutedTextBrush}"
+                                         Margin="2,2,2,0" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Panel>
+    </Border>
+
+    <!-- Row 4: Footer Actions -->
+    <Grid Grid.Row="4" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button Classes="win11-tool" Click="CopyReport_Click">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <ic:SymbolIcon Symbol="Copy" FontSize="14" />
+            <TextBlock Text="Bericht kopieren" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+
+        <Button Classes="win11-tool" Click="OpenLogFolder_Click">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <ic:SymbolIcon Symbol="FolderOpen" FontSize="14" />
+            <TextBlock Text="Log-Ordner" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+
+        <Button Classes="win11-tool" Click="Refresh_Click">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <ic:SymbolIcon Symbol="ArrowSync" FontSize="14" />
+            <TextBlock Text="Aktualisieren" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+
+        <Button Classes="win11-tool" Click="Clear_Click">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <ic:SymbolIcon Symbol="Delete" FontSize="14" />
+            <TextBlock Text="Leeren" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+
+        <TextBlock x:Name="ActionStatusText"
+                   FontSize="12"
+                   Foreground="{DynamicResource AppMutedTextBrush}"
+                   VerticalAlignment="Center"
+                   TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+
+      <Button Grid.Column="1"
+              Content="Schließen"
+              Classes="accent"
+              CornerRadius="6"
+              Padding="16,7"
+              Click="Close_Click" />
+    </Grid>
+  </Grid>
+</Window>

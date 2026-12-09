@@ -1,5 +1,6 @@
 using System.Globalization;
 using Avalonia.Threading;
+using Blitzbild.Core.Diagnostics;
 using Blitzbild.Core.Persistence;
 using Blitzbild.Core.Updates;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -198,6 +199,10 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
                                   !isManual &&
                                   string.Equals(SkippedUpdateVersion, release.Version.ToString(), StringComparison.OrdinalIgnoreCase);
 
+                    AppDiagnostics.Info(
+                        "Updater",
+                        $"Update v{release.Version} gefunden (aktuell v{CurrentVersion}, übersprungen={skipped}, simulation={release.IsSimulated}).");
+
                     BannerSeverity = InfoBarSeverity.Informational;
                     BannerTitle = release.IsSimulated
                         ? $"Update v{release.Version} verfügbar (Simulation)"
@@ -292,6 +297,7 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
             ReadOnlyWarningText =
                 "Der Programmordner ist schreibgeschützt (z. B. C:\\Program Files). " +
                 "Bitte lade die neue Version direkt über die GitHub-Release-Seite herunter oder installiere das Setup erneut.";
+            AppDiagnostics.Warning("Updater", $"Automatische Selbst-Aktualisierung nicht möglich: Schreibschutz in '{_appDirectory}'.");
             BannerSeverity = InfoBarSeverity.Warning;
             BannerTitle = $"Manuelles Update auf v{release.Version} erforderlich";
             BannerMessage = ReadOnlyWarningText;
@@ -340,6 +346,7 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
             {
                 DownloadPercent = 100;
                 var checkLabel = download.ChecksumVerified ? "SHA-256 geprüft" : "ohne Prüfsumme";
+                AppDiagnostics.Info("Updater", $"Update-Simulation v{release.Version} abgeschlossen ({checkLabel}).");
                 DownloadStatusText = $"Simulation abgeschlossen ({checkLabel}). Im Echtbetrieb würde Blitzbild jetzt neu starten.";
                 SettingsStatusText = DownloadStatusText;
                 BannerSeverity = InfoBarSeverity.Success;
@@ -349,6 +356,7 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
             }
 
             var targetExe = ResolveTargetExecutablePath(_appDirectory);
+            AppDiagnostics.Info("Updater", $"Starte Update-Installer für v{release.Version} und beende Blitzbild für den Neustart.");
             UpdateInstaller.PrepareAndLaunchWindowsUpdate(
                 download,
                 release.AssetKind,
@@ -361,12 +369,14 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
         }
         catch (OperationCanceledException)
         {
+            AppDiagnostics.Warning("Updater", "Update-Download vom Benutzer abgebrochen.");
             DownloadPercent = 0;
             DownloadStatusText = "Download abgebrochen.";
             SettingsStatusText = "Update-Download abgebrochen.";
         }
         catch (Exception ex)
         {
+            AppDiagnostics.Error("Updater", $"Update auf v{release.Version} fehlgeschlagen: {ex.Message}", exception: ex);
             DownloadPercent = 0;
             DownloadStatusText = $"Update fehlgeschlagen: {ex.Message}";
             SettingsStatusText = DownloadStatusText;

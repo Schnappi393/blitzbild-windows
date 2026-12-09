@@ -38,7 +38,8 @@ public enum SheetCommandId
     ToggleSidebar,
     OpenSettings,
     CycleTheme,
-    CheckForUpdates
+    CheckForUpdates,
+    OpenDiagnostics
 }
 
 public sealed record SheetCommandInfo(
@@ -91,7 +92,8 @@ public static class SheetCommandCatalog
         new(SheetCommandId.ToggleSidebar, "Strg+B", "Ordner-Seitenleiste ein- / ausblenden", "Sidebar Seitenleiste Ordner Navigation Liste"),
         new(SheetCommandId.OpenSettings, "Strg+,", "Einstellungen öffnen", "API Schlüssel Modelle Provider"),
         new(SheetCommandId.CycleTheme, "Strg+Shift+T", "Designmodus wechseln (Dunkel / Hell / System)", "Dark Mode Light Hell Dunkel Theme Aussehen"),
-        new(SheetCommandId.CheckForUpdates, "", "Nach Updates suchen", "Update Aktualisieren Version GitHub")
+        new(SheetCommandId.CheckForUpdates, "", "Nach Updates suchen", "Update Aktualisieren Version GitHub"),
+        new(SheetCommandId.OpenDiagnostics, "Strg+Shift+D", "Diagnose, Fehler & Logs öffnen", "Diagnose Logs Fehler Debug Bug Crash")
     ];
 
     public static IReadOnlyList<SheetCommandMatch> Filter(

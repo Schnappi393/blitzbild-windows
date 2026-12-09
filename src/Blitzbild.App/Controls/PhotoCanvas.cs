@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Blitzbild.App.Services;
+using Blitzbild.Core.Diagnostics;
 using Blitzbild.Core.Files;
 using Blitzbild.Core.Geometry;
 using Blitzbild.Imaging;
@@ -315,8 +316,13 @@ public sealed class PhotoCanvas : Panel
             loaded?.Dispose();
             return;
         }
-        catch
+        catch (Exception ex)
         {
+            AppDiagnostics.Warning(
+                "Bildlader",
+                $"Bild konnte nicht geladen werden: {requestedPhoto.FileName}",
+                requestedPhoto.FullPath,
+                ex);
             loaded?.Dispose();
             loaded = null;
         }

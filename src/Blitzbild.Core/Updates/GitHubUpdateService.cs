@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Blitzbild.Core.Diagnostics;
 
 namespace Blitzbild.Core.Updates;
 
@@ -69,6 +70,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
 
             if (response.StatusCode == HttpStatusCode.NotFound)
             {
+                LogSilently("Auf GitHub wurde noch kein veröffentlichtes Release gefunden.", DiagnosticLevel.Info);
                 return new UpdateCheckResult(
                     UpdateCheckStatus.NoReleaseFound,
                     currentVersion,
@@ -176,7 +178,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         }
         catch (OperationCanceledException ex)
         {
-            LogSilently($"Update-Prüfung Zeitüberschreitung: {ex.Message}");
+            LogSilently($"Update-Prüfung Zeitüberschreitung: {ex.Message}", DiagnosticLevel.Warning, ex);
             return new UpdateCheckResult(
                 UpdateCheckStatus.Offline,
                 currentVersion,
@@ -184,7 +186,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         }
         catch (HttpRequestException ex)
         {
-            LogSilently($"Update-Prüfung Netzwerkfehler: {ex.Message}");
+            LogSilently($"Update-Prüfung Netzwerkfehler: {ex.Message}", DiagnosticLevel.Warning, ex);
             return new UpdateCheckResult(
                 UpdateCheckStatus.Offline,
                 currentVersion,
@@ -192,7 +194,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         }
         catch (Exception ex)
         {
-            LogSilently($"Update-Prüfung Fehler: {ex}");
+            LogSilently($"Update-Prüfung Fehler: {ex.Message}", DiagnosticLevel.Error, ex);
             return new UpdateCheckResult(
                 UpdateCheckStatus.Error,
                 currentVersion,
@@ -227,6 +229,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
 
         try
         {
+            AppDiagnostics.Info("Updater", $"Lade Update-Asset '{release.Asset.Name}' für v{release.Version} …");
             using var request = new HttpRequestMessage(HttpMethod.Get, release.Asset.DownloadUrl);
             ApplyDownloadHeaders(request, currentVersion);
 
@@ -296,11 +299,19 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
             var actualSha = await ChecksumVerifier.ComputeFileSha256Async(targetPath, cancellationToken);
             if (!string.Equals(expectedSha, actualSha, StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidOperationException(
-                    $"SHA-256-Prüfsumme stimmt nicht überein (erwartet {expectedSha[..12]}…, erhalten {actualSha[..12]}…).");
+                var shaMsg = $"SHA-256-Prüfsumme stimmt nicht überein (erwartet {expectedSha[..12]}…, erhalten {actualSha[..12]}…).";
+                LogSilently(shaMsg, DiagnosticLevel.Error);
+                throw new InvalidOperationException(shaMsg);
             }
 
+            AppDiagnostics.Info("Updater", $"Update-Download v{release.Version} abgeschlossen und SHA-256 verifiziert.");
             return new UpdateDownloadResult(targetPath, stageDir, ChecksumVerified: true, VerifiedSha256: actualSha);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            LogSilently($"Update-Download fehlgeschlagen: {ex.Message}", DiagnosticLevel.Error, ex);
+            TryDeleteDirectory(stageDir);
+            throw;
         }
         catch
         {
@@ -519,8 +530,9 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         return new UpdateDownloadProgress(received, null, 0.0, openLabel);
     }
 
-    private static void LogSilently(string message)
+    private static void LogSilently(string message, DiagnosticLevel level = DiagnosticLevel.Warning, Exception? exception = null)
     {
+        AppDiagnostics.Log(level, "Updater", message, exception: exception);
         try
         {
             var dir = Path.Combine(

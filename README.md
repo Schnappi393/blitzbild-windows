@@ -9,6 +9,7 @@ Windows-Port der schnellen Kontaktbogen-App [`cmagnussen/blitzbild-app`](https:/
 - **Fotobuch-Kuration & Mehr-Buch-Verwaltung:** Gelber Bildcursor, Auswahl (`X`, `P`), Best Shot (`B` + Split-Vergleich `V`), mehrere Bücher pro Ordner (`J`), Drag-&-Drop-Reihenfolge, nicht-destruktives Aussortieren (`H`/`Z`), optionaler System-Papierkorb (`Entf` mit Bestätigung), atomarer Export inkl. `Auswahl.tsv` (`E`, öffnen mit `F`), Command Palette (`Strg+K` / `?`).
 - **Google Gemini Bildbewertung & Variantenvergleich:** Einzelbild- und Kontaktblatt-Variantenvergleich (`M` / `C`) ausschließlich über die **Google Gemini API** (API-Schlüssel lokal per DPAPI verschlüsselt).
 - **In-App GitHub-Updater:** Automatische Update-Prüfung beim Start via GitHub Releases mit SHA-256-Prüfung, Fortschrittsanzeige und direktem Neustart.
+- **In-App Diagnose & Logs (`Strg+Umschalt+D`):** Live-Protokollierung von Fehlern, Warnungen und Systemstatus mit Schweregrad-Filter, Suche, Bericht-Export und automatischer API-Key-Schwärzung.
 
 ## Wichtigste Tastenkürzel
 | Taste | Aktion |
@@ -28,6 +29,7 @@ Windows-Port der schnellen Kontaktbogen-App [`cmagnussen/blitzbild-app`](https:/
 | `K` / `N` | Nach Gemini-Ranking / Dateiname sortieren |
 | `E` / `F` | Auswahl exportieren / Exportordner öffnen |
 | `Strg+K` oder `?` | Command Palette |
+| `Strg+Umschalt+D` | Diagnose-, Fehler- & Log-Fenster öffnen |
 | `Strg+Umschalt+T` | Dark / Light / System-Modus wechseln |
 
 ## Bauen & Testen unter Linux

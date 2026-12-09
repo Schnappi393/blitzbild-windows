@@ -183,6 +183,21 @@
           </Button>
 
           <Button Classes="win11-subtle"
+                  Command="{Binding OpenDiagnosticsCommand}"
+                  ToolTip.Tip="{Binding DiagnosticsTooltip}">
+            <Panel>
+              <ic:SymbolIcon Symbol="Pulse" FontSize="15" />
+              <Ellipse Width="7"
+                       Height="7"
+                       Fill="#FFE81123"
+                       HorizontalAlignment="Right"
+                       VerticalAlignment="Top"
+                       Margin="0,-1,-1,0"
+                       IsVisible="{Binding HasDiagnosticErrors}" />
+            </Panel>
+          </Button>
+
+          <Button Classes="win11-subtle"
                   Command="{Binding OpenSettingsCommand}"
                   ToolTip.Tip="Einstellungen · Gemini, Farben &amp; Updates (Strg+,)">
             <ic:SymbolIcon Symbol="Settings" FontSize="15" />
