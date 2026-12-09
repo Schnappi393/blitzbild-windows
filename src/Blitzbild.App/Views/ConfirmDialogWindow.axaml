@@ -1,0 +1,51 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ic="using:FluentIcons.Avalonia"
+        x:Class="Blitzbild.App.Views.ConfirmDialogWindow"
+        Title="Blitzbild"
+        Width="420"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppSurfaceBrush}">
+  <StackPanel Margin="22" Spacing="14">
+    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+      <ic:SymbolIcon x:Name="DialogIcon"
+                     Symbol="Delete"
+                     FontSize="20"
+                     Foreground="{StaticResource SelectionRedBrush}"
+                     VerticalAlignment="Center" />
+      <TextBlock x:Name="TitleText"
+                 FontSize="17"
+                 FontWeight="Bold"
+                 VerticalAlignment="Center" />
+    </StackPanel>
+
+    <TextBlock x:Name="MessageText"
+               TextWrapping="Wrap"
+               FontSize="13" />
+
+    <TextBlock x:Name="HintText"
+               TextWrapping="Wrap"
+               FontSize="12"
+               Foreground="{DynamicResource AppMutedTextBrush}" />
+
+    <StackPanel Orientation="Horizontal"
+                HorizontalAlignment="Right"
+                Spacing="8"
+                Margin="0,4,0,0">
+      <Button x:Name="CancelButton"
+              Content="Abbrechen"
+              CornerRadius="6"
+              Padding="14,7"
+              Click="Cancel_Click" />
+      <Button x:Name="ConfirmButton"
+              Content="OK"
+              Classes="accent"
+              CornerRadius="6"
+              Padding="16,7"
+              Click="Confirm_Click" />
+    </StackPanel>
+  </StackPanel>
+</Window>

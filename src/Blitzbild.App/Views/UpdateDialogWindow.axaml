@@ -1,0 +1,166 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Blitzbild.App.ViewModels"
+        xmlns:upd="using:Blitzbild.Core.Updates"
+        xmlns:ic="using:FluentIcons.Avalonia"
+        x:Class="Blitzbild.App.Views.UpdateDialogWindow"
+        x:DataType="vm:UpdateViewModel"
+        Title="Software-Update"
+        Width="540"
+        MaxHeight="640"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppSurfaceBrush}">
+  <StackPanel Margin="22" Spacing="14">
+    <!-- Header -->
+    <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+      <Border Width="38"
+              Height="38"
+              CornerRadius="8"
+              Background="{DynamicResource AppCardBrush}"
+              BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+              BorderThickness="1">
+        <ic:SymbolIcon Symbol="ArrowDownload"
+                       FontSize="20"
+                       Foreground="{StaticResource CursorYellowBrush}"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center" />
+      </Border>
+      <StackPanel Spacing="2" VerticalAlignment="Center">
+        <TextBlock Text="{Binding UpdateHeadline}"
+                   FontSize="17"
+                   FontWeight="Bold" />
+        <TextBlock FontSize="12"
+                   Foreground="{DynamicResource AppMutedTextBrush}">
+          <Run Text="{Binding CurrentVersionText}" />
+          <Run Text=" · " />
+          <Run Text="{Binding AssetInfoText}" />
+        </TextBlock>
+      </StackPanel>
+    </StackPanel>
+
+    <!-- Formatted Release Notes -->
+    <Border CornerRadius="6"
+            Background="{DynamicResource AppCardBrush}"
+            BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+            BorderThickness="1"
+            Padding="14,10">
+      <StackPanel Spacing="8">
+        <TextBlock Text="Release Notes"
+                   FontSize="12"
+                   FontWeight="SemiBold"
+                   Foreground="{DynamicResource AppMutedTextBrush}" />
+        <ScrollViewer MaxHeight="240"
+                      HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding ReleaseNoteBlocks}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="upd:ReleaseNoteBlock">
+                <StackPanel Margin="0,2">
+                  <TextBlock IsVisible="{Binding IsHeading}"
+                             Text="{Binding Text}"
+                             FontSize="13"
+                             FontWeight="Bold"
+                             Margin="0,6,0,2"
+                             TextWrapping="Wrap" />
+                  <Grid IsVisible="{Binding IsBullet}"
+                        ColumnDefinitions="14,*"
+                        Margin="4,1,0,1">
+                    <TextBlock Grid.Column="0"
+                               Text="•"
+                               FontSize="12"
+                               Foreground="{StaticResource CursorYellowBrush}" />
+                    <TextBlock Grid.Column="1"
+                               Text="{Binding Text}"
+                               FontSize="12"
+                               TextWrapping="Wrap" />
+                  </Grid>
+                  <TextBlock IsVisible="{Binding IsParagraph}"
+                             Text="{Binding Text}"
+                             FontSize="12"
+                             TextWrapping="Wrap"
+                             Margin="0,2" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </StackPanel>
+    </Border>
+
+    <!-- Read-only install folder warning -->
+    <Border IsVisible="{Binding IsReadOnlyWarningVisible}"
+            CornerRadius="6"
+            Background="#26FFCF1F"
+            BorderBrush="{StaticResource CursorYellowBrush}"
+            BorderThickness="1"
+            Padding="12,10">
+      <StackPanel Spacing="6">
+        <TextBlock Text="{Binding ReadOnlyWarningText}"
+                   FontSize="12"
+                   TextWrapping="Wrap" />
+        <Button Content="Release auf GitHub öffnen"
+                Classes="win11-tool"
+                HorizontalAlignment="Left"
+                Command="{Binding OpenReleaseInBrowserCommand}" />
+      </StackPanel>
+    </Border>
+
+    <!-- Live Download Progress -->
+    <StackPanel IsVisible="{Binding IsDownloading}" Spacing="6">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+        <TextBlock Grid.Column="0"
+                   Text="{Binding DownloadStatusText}"
+                   FontSize="12"
+                   FontWeight="SemiBold"
+                   VerticalAlignment="Center" />
+        <Button Grid.Column="1"
+                Classes="win11-subtle"
+                Padding="8,3"
+                Content="Abbrechen"
+                Command="{Binding CancelDownloadCommand}" />
+      </Grid>
+      <ProgressBar Minimum="0"
+                   Maximum="100"
+                   Value="{Binding DownloadPercent}"
+                   Height="6"
+                   Foreground="{StaticResource CursorYellowBrush}" />
+    </StackPanel>
+
+    <!-- Status when idle -->
+    <TextBlock IsVisible="{Binding !IsDownloading}"
+               Text="{Binding SettingsStatusText}"
+               FontSize="12"
+               Foreground="{DynamicResource AppMutedTextBrush}"
+               TextWrapping="Wrap" />
+
+    <!-- Action Bar -->
+    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Margin="0,4,0,0">
+      <Button Grid.Column="0"
+              Classes="win11-subtle"
+              Content="Diese Version überspringen"
+              IsEnabled="{Binding !IsDownloading}"
+              Click="Skip_Click" />
+
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+        <Button Content="Auf GitHub öffnen"
+                CornerRadius="6"
+                Padding="12,7"
+                Command="{Binding OpenReleaseInBrowserCommand}" />
+        <Button Content="Später"
+                CornerRadius="6"
+                Padding="12,7"
+                IsEnabled="{Binding !IsDownloading}"
+                Click="Later_Click" />
+        <Button Content="Jetzt aktualisieren"
+                Classes="accent"
+                CornerRadius="6"
+                Padding="14,7"
+                IsEnabled="{Binding CanStartDownload}"
+                Command="{Binding DownloadAndInstallCommand}" />
+      </StackPanel>
+    </Grid>
+  </StackPanel>
+</Window>

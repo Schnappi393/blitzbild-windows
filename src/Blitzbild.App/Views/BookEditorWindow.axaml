@@ -1,0 +1,68 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ic="using:FluentIcons.Avalonia"
+        x:Class="Blitzbild.App.Views.BookEditorWindow"
+        Title="Buchziel"
+        Width="460"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppSurfaceBrush}">
+  <StackPanel Margin="22" Spacing="14">
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <ic:SymbolIcon Symbol="BookOpen" FontSize="20" />
+        <TextBlock Text="Buchziel" FontSize="20" FontWeight="Bold" VerticalAlignment="Center" />
+      </StackPanel>
+
+      <ComboBox x:Name="BookSelector"
+                Grid.Column="1"
+                MinWidth="170"
+                CornerRadius="6"
+                SelectionChanged="BookSelector_SelectionChanged" />
+    </Grid>
+
+    <StackPanel Spacing="6">
+      <TextBlock Text="Buchtitel" FontSize="12" FontWeight="SemiBold" />
+      <TextBox x:Name="TitleBox"
+               Watermark="Titel des Fotobuchs"
+               CornerRadius="6"
+               TextChanged="Input_TextChanged" />
+    </StackPanel>
+
+    <StackPanel Spacing="6">
+      <TextBlock Text="Was soll dieses Buch erzählen?" FontSize="12" FontWeight="SemiBold" />
+      <TextBox x:Name="GoalBox"
+               Watermark="z. B. Ruhige, poetische Reportage über das Handwerk …"
+               Height="88"
+               AcceptsReturn="True"
+               TextWrapping="Wrap"
+               CornerRadius="6"
+               TextChanged="Input_TextChanged" />
+    </StackPanel>
+
+    <StackPanel Orientation="Horizontal"
+                HorizontalAlignment="Right"
+                Spacing="8"
+                Margin="0,4,0,0">
+      <Button x:Name="CancelButton"
+              Content="Abbrechen"
+              CornerRadius="6"
+              Padding="14,7"
+              Click="Cancel_Click" />
+      <Button x:Name="SwitchButton"
+              Content="Zu diesem Buch wechseln"
+              CornerRadius="6"
+              Padding="14,7"
+              IsVisible="False"
+              Click="Switch_Click" />
+      <Button x:Name="SaveButton"
+              Content="Buch speichern"
+              Classes="accent"
+              CornerRadius="6"
+              Padding="16,7"
+              Click="Save_Click" />
+    </StackPanel>
+  </StackPanel>
+</Window>

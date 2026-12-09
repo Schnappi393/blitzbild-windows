@@ -1,0 +1,1065 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Blitzbild.App.ViewModels"
+        xmlns:views="using:Blitzbild.App.Views"
+        xmlns:ctrl="using:Blitzbild.App.Controls"
+        xmlns:upd="using:Blitzbild.Core.Updates"
+        xmlns:ui="using:FluentAvalonia.UI.Controls"
+        xmlns:ic="using:FluentIcons.Avalonia"
+        xmlns:ir="clr-namespace:Avalonia.Controls;assembly=Avalonia.Controls.ItemsRepeater"
+        xmlns:irl="clr-namespace:Avalonia.Layout;assembly=Avalonia.Controls.ItemsRepeater"
+        x:Class="Blitzbild.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="{Binding WindowTitle}"
+        Icon="avares://Blitzbild/Assets/Blitzbild.ico"
+        Width="1120"
+        Height="740"
+        MinWidth="430"
+        MinHeight="320"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource AppSurfaceBrush}">
+
+  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
+
+    <!-- Row 0: Primary Header Toolbar -->
+    <Border Grid.Row="0"
+            Background="{DynamicResource AppChromeBrush}"
+            BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="12,8">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <!-- Left: Open Folder + All/Selection Segmented Switch -->
+        <StackPanel Grid.Column="0"
+                    Orientation="Horizontal"
+                    Spacing="8"
+                    VerticalAlignment="Center">
+          <Button Classes="win11-tool"
+                  Command="{Binding OpenFolderDialogCommand}"
+                  ToolTip.Tip="Bildordner öffnen (Strg+O)">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <ic:SymbolIcon Symbol="FolderOpen" FontSize="15" />
+              <TextBlock Text="Ordner öffnen" VerticalAlignment="Center" />
+              <ctrl:Keycap Text="Strg+O" />
+            </StackPanel>
+          </Button>
+
+          <Border IsVisible="{Binding HasFolder}"
+                  CornerRadius="6"
+                  Padding="2"
+                  Background="{DynamicResource AppCardBrush}"
+                  BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+                  BorderThickness="1"
+                  VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <Button Classes="win11-tool"
+                      Classes.active="{Binding !ShowSelectionOnly}"
+                      Padding="10,4"
+                      MinHeight="26"
+                      Command="{Binding ShowAllPhotosCommand}"
+                      ToolTip.Tip="Alle Bilder anzeigen (1)">
+                <TextBlock Text="{Binding AllTabLabel}" FontSize="12" FontWeight="SemiBold" />
+              </Button>
+              <Button Classes="win11-tool"
+                      Classes.active="{Binding ShowSelectionOnly}"
+                      Padding="10,4"
+                      MinHeight="26"
+                      Command="{Binding ShowPickedPhotosCommand}"
+                      ToolTip.Tip="Fotobuchauswahl anzeigen (2 · S wechseln)">
+                <TextBlock Text="{Binding PicksTabLabel}" FontSize="12" FontWeight="SemiBold" />
+              </Button>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+
+        <!-- Right: Sort Mode + Command Palette -->
+        <StackPanel Grid.Column="2"
+                    Orientation="Horizontal"
+                    Spacing="8"
+                    VerticalAlignment="Center">
+          <Border IsVisible="{Binding HasFolder}"
+                  CornerRadius="6"
+                  Padding="2"
+                  Background="{DynamicResource AppCardBrush}"
+                  BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+                  BorderThickness="1"
+                  VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <Button IsVisible="{Binding ShowSelectionOnly}"
+                      Classes="win11-tool"
+                      Classes.active="{Binding IsBookOrderSort}"
+                      Padding="8,4"
+                      MinHeight="26"
+                      Command="{Binding SetSortByBookOrderCommand}"
+                      ToolTip.Tip="Manuelle Fotobuchreihenfolge (Drag &amp; Drop aktiv)">
+                <TextBlock Text="Buchreihenfolge" FontSize="11" />
+              </Button>
+              <Button Classes="win11-tool"
+                      Classes.active="{Binding IsNameSort}"
+                      Padding="8,4"
+                      MinHeight="26"
+                      Command="{Binding SetSortByNameCommand}"
+                      ToolTip.Tip="Nach Dateiname sortieren (N)">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <TextBlock Text="Dateiname" FontSize="11" VerticalAlignment="Center" />
+                  <ctrl:Keycap Text="N" />
+                </StackPanel>
+              </Button>
+              <Button Classes="win11-tool"
+                      Classes.active="{Binding IsRankSort}"
+                      Padding="8,4"
+                      MinHeight="26"
+                      Command="{Binding SetSortByRankCommand}"
+                      ToolTip.Tip="Nach lokalem KI-Ranking sortieren (K)">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <TextBlock Text="KI-Ranking ↓" FontSize="11" VerticalAlignment="Center" />
+                  <ctrl:Keycap Text="K" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Border>
+
+          <Button Classes="win11-tool"
+                  Command="{Binding CycleThemeCommand}"
+                  ToolTip.Tip="{Binding ThemeTooltip}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <Panel>
+                <ic:SymbolIcon Symbol="WeatherMoon" FontSize="14" IsVisible="{Binding IsDarkThemeMode}" />
+                <ic:SymbolIcon Symbol="WeatherSunny" FontSize="14" IsVisible="{Binding IsLightThemeMode}" />
+                <ic:SymbolIcon Symbol="DarkTheme" FontSize="14" IsVisible="{Binding IsSystemThemeMode}" />
+              </Panel>
+              <TextBlock Text="{Binding ThemeButtonLabel}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="win11-tool"
+                  Command="{Binding OpenSettingsCommand}"
+                  ToolTip.Tip="Einstellungen · API-Schlüssel und Modelle (Strg+,)">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <ic:SymbolIcon Symbol="Settings" FontSize="14" />
+              <TextBlock Text="Einstellungen" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="win11-tool"
+                  Command="{Binding OpenCommandPaletteCommand}"
+                  ToolTip.Tip="Befehle und Tastenkürzel suchen (Strg+K oder ?)">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <ic:SymbolIcon Symbol="Keyboard" FontSize="14" />
+              <TextBlock Text="Befehle" VerticalAlignment="Center" />
+              <ctrl:Keycap Text="Strg+K" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- Row 1: Book Bar + Curation / Analysis Tool Shelf (wrapping cleanly) -->
+    <Border Grid.Row="1"
+            Background="{DynamicResource AppChromeBrush}"
+            BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="12,6">
+      <StackPanel Spacing="6">
+        <!-- Book + Variant Tools -->
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <StackPanel Grid.Column="0"
+                      Orientation="Horizontal"
+                      Spacing="10"
+                      VerticalAlignment="Center">
+            <Button Classes="win11-tool"
+                    IsEnabled="{Binding HasFolder}"
+                    Command="{Binding OpenBookEditorCommand}"
+                    ToolTip.Tip="Buchziel bearbeiten oder Buch wechseln (J)">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <ic:SymbolIcon Symbol="BookOpen" FontSize="14" />
+                <TextBlock Text="{Binding ActiveBookName, FallbackValue='Buchziel'}"
+                           MaxWidth="200"
+                           TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center" />
+                <ctrl:Keycap Text="J" />
+              </StackPanel>
+            </Button>
+
+            <TextBlock IsVisible="{Binding HasBookGoal}"
+                       Text="{Binding ActiveBookGoal}"
+                       FontSize="12"
+                       Foreground="{DynamicResource AppMutedTextBrush}"
+                       TextTrimming="CharacterEllipsis"
+                       MaxLines="1"
+                       MaxWidth="420"
+                       VerticalAlignment="Center" />
+          </StackPanel>
+
+          <StackPanel Grid.Column="1"
+                      Orientation="Horizontal"
+                      Spacing="6"
+                      VerticalAlignment="Center">
+            <Button Classes="win11-tool"
+                    IsEnabled="{Binding CanMarkActiveVariant}"
+                    Command="{Binding ToggleVariantMarkActiveCommand}"
+                    ToolTip.Tip="Variante für Buchvergleich markieren / lösen (M)">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <ic:SymbolIcon Symbol="SquareMultiple" FontSize="14" />
+                <TextBlock Text="Markieren" VerticalAlignment="Center" />
+                <ctrl:Keycap Text="M" />
+              </StackPanel>
+            </Button>
+
+            <Button Classes="win11-tool"
+                    IsEnabled="{Binding CanCompareVariants}"
+                    Command="{Binding OpenVariantComparisonCommand}"
+                    ToolTip.Tip="Markierte Varianten fürs Buch vergleichen (C)">
+              <StackPanel Orientation="Horizontal" Spacing="5">
+                <TextBlock Text="{Binding CompareVariantsLabel}" VerticalAlignment="Center" />
+                <ctrl:Keycap Text="C" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </Grid>
+
+        <!-- Editing & AI Provider Shelf -->
+        <WrapPanel Orientation="Horizontal" ItemSpacing="4" LineSpacing="4">
+          <Button Classes="win11-tool"
+                  Command="{Binding RotateActiveCommand}"
+                  IsEnabled="{Binding HasActivePhoto}"
+                  ToolTip.Tip="Vorschau um 90° drehen (R)">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <ic:SymbolIcon Symbol="ArrowRotateClockwise" FontSize="14" />
+              <TextBlock Text="Drehen" VerticalAlignment="Center" />
+              <ctrl:Keycap Text="R" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="win11-tool"
+                  Classes.active="{Binding IsInverted}"
+                  Command="{Binding ToggleInvertedCommand}"
+                  ToolTip.Tip="Kopfüber betrachten (U)">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <ic:SymbolIcon Symbol="FlipVertical" FontSize="14" />
+              <TextBlock Text="Kopfüber" VerticalAlignment="Center" />
+              <ctrl:Keycap Text="U" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="win11-tool"
+                  Classes.active="{Binding IsDiagonalActive}"
+                  Command="{Binding ToggleDiagonalCommand}"
+                  ToolTip.Tip="Diagonalen ein- / ausblenden (D)">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <ic:SymbolIcon Symbol="LineFlowDiagonalUpRight" FontSize="14" />
+              <TextBlock Text="Diagonalen" VerticalAlignment="Center" />
+              <ctrl:Keycap Text="D" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="win11-tool"
+                  Classes.active="{Binding IsGoldenActive}"
+                  Command="{Binding ToggleGoldenCommand}"
+                  ToolTip.Tip="Goldener Schnitt ein- / ausblenden (G)">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <ic:SymbolIcon Symbol="Grid" FontSize="14" />
+              <TextBlock Text="Goldener Schnitt" VerticalAlignment="Center" />
+              <ctrl:Keycap Text="G" />
+            </StackPanel>
+          </Button>
+
+          <Border Width="1" Height="18" Background="{DynamicResource AppSubtleBorderBrush}" Margin="2,0" VerticalAlignment="Center" />
+
+          <Button Classes="win11-tool"
+                  Command="{Binding DiscardActiveCommand}"
+                  IsEnabled="{Binding HasActivePhoto}"
+                  ToolTip.Tip="Nicht-destruktiv aus dem Kontaktbogen nehmen (H)">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <ic:SymbolIcon Symbol="EyeOff" FontSize="14" />
+              <ctrl:Keycap Text="H" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="win11-tool"
+                  IsVisible="{Binding HasRejected}"
+                  Command="{Binding RestoreLastRejectedCommand}"
+                  ToolTip.Tip="Zuletzt aussortiertes Bild zurückholen (Z)">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <ic:SymbolIcon Symbol="ArrowUndo" FontSize="14" />
+              <ctrl:Keycap Text="Z" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="win11-tool"
+                  Command="{Binding RequestDeleteActiveCommand}"
+                  IsEnabled="{Binding HasActivePhoto}"
+                  ToolTip.Tip="Bild in den System-Papierkorb verschieben (Entf)">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <ic:SymbolIcon Symbol="Delete" FontSize="14" />
+              <ctrl:Keycap Text="Entf" />
+            </StackPanel>
+          </Button>
+
+          <Border Width="1" Height="18" Background="{DynamicResource AppSubtleBorderBrush}" Margin="4,0" VerticalAlignment="Center" />
+
+          <Button Classes="win11-tool"
+                  Classes.active="{Binding IsManualModeActive}"
+                  IsEnabled="{Binding CanStartAnalysis}"
+                  Command="{Binding SetManualModeCommand}"
+                  ToolTip.Tip="Ohne KI sichten (Strg+0)">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <ic:SymbolIcon Symbol="LockClosed" FontSize="13" />
+              <TextBlock Text="Ohne KI" VerticalAlignment="Center" />
+              <ctrl:Keycap Text="Strg+0" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="win11-tool"
+                  Classes.active="{Binding UseLocalVision}"
+                  IsEnabled="{Binding CanStartAnalysis}"
+                  Command="{Binding ActivateLocalVisionCommand}"
+                  ToolTip.Tip="Mit lokaler KI (ONNX) bewerten (Strg+1)">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <ic:SymbolIcon Symbol="Sparkle" FontSize="14" />
+              <TextBlock Text="Lokal · ONNX" VerticalAlignment="Center" />
+              <ctrl:Keycap Text="Strg+1" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="win11-tool"
+                  Classes.active="{Binding IsLmStudioActive}"
+                  IsEnabled="{Binding CanStartAnalysis}"
+                  Command="{Binding BeginLmStudioReviewCommand}"
+                  ToolTip.Tip="Mit LM Studio lokal bewerten (Strg+2)">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <ic:SymbolIcon Symbol="Desktop" FontSize="13" />
+              <TextBlock Text="LM Studio" VerticalAlignment="Center" />
+              <ctrl:Keycap Text="Strg+2" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="win11-tool"
+                  Classes.active="{Binding IsOllamaActive}"
+                  IsEnabled="{Binding CanStartAnalysis}"
+                  Command="{Binding BeginOllamaReviewCommand}"
+                  ToolTip.Tip="Mit Ollama lokal bewerten (Strg+5)">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <ic:SymbolIcon Symbol="Server" FontSize="13" />
+              <TextBlock Text="Ollama" VerticalAlignment="Center" />
+              <ctrl:Keycap Text="Strg+5" />
+            </StackPanel>
+          </Button>
+
+          <Border Width="1" Height="18" Background="{DynamicResource AppSubtleBorderBrush}" Margin="2,0" VerticalAlignment="Center" />
+
+          <Button Classes="win11-tool"
+                  Classes.active="{Binding IsOpenAiActive}"
+                  IsEnabled="{Binding CanStartAnalysis}"
+                  Command="{Binding BeginOpenAiReviewCommand}"
+                  ToolTip.Tip="Mit OpenAI bewerten (Strg+3)">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <ic:SymbolIcon Symbol="Cloud" FontSize="13" />
+              <TextBlock Text="OpenAI" VerticalAlignment="Center" />
+              <ctrl:Keycap Text="Strg+3" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="win11-tool"
+                  Classes.active="{Binding IsClaudeActive}"
+                  IsEnabled="{Binding CanStartAnalysis}"
+                  Command="{Binding BeginClaudeReviewCommand}"
+                  ToolTip.Tip="Mit Claude bewerten (Strg+4)">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <ic:SymbolIcon Symbol="WeatherSunny" FontSize="13" />
+              <TextBlock Text="Claude" VerticalAlignment="Center" />
+              <ctrl:Keycap Text="Strg+4" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="win11-tool"
+                  Classes.active="{Binding ShowTechnicalCheck}"
+                  IsEnabled="{Binding HasFolder}"
+                  Command="{Binding ToggleTechnicalCheckCommand}"
+                  ToolTip.Tip="Schärfe- &amp; Belichtungs-Warnungen ein-/ausblenden (T)">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <ic:SymbolIcon Symbol="Gauge" FontSize="14" />
+              <TextBlock Text="Technik" VerticalAlignment="Center" />
+              <ctrl:Keycap Text="T" />
+            </StackPanel>
+          </Button>
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- Row 2: In-App Update Fluent InfoBar -->
+    <ui:InfoBar Grid.Row="2"
+                IsOpen="{Binding Updater.IsBannerOpen, Mode=TwoWay}"
+                Severity="{Binding Updater.BannerSeverity}"
+                Title="{Binding Updater.BannerTitle}"
+                Message="{Binding Updater.BannerMessage}"
+                IsClosable="True"
+                Margin="12,8,12,0">
+      <ui:InfoBar.Content>
+        <StackPanel Spacing="8" Margin="0,2,0,6">
+          <!-- Expandable Formatted Release Notes -->
+          <Border IsVisible="{Binding Updater.IsReleaseNotesExpanded}"
+                  CornerRadius="6"
+                  Background="{DynamicResource AppCardBrush}"
+                  BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+                  BorderThickness="1"
+                  Padding="12,8">
+            <ScrollViewer MaxHeight="140"
+                          HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Auto">
+              <ItemsControl ItemsSource="{Binding Updater.ReleaseNoteBlocks}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="upd:ReleaseNoteBlock">
+                    <StackPanel Margin="0,1">
+                      <TextBlock IsVisible="{Binding IsHeading}"
+                                 Text="{Binding Text}"
+                                 FontSize="12"
+                                 FontWeight="Bold"
+                                 Margin="0,4,0,1"
+                                 TextWrapping="Wrap" />
+                      <Grid IsVisible="{Binding IsBullet}"
+                            ColumnDefinitions="12,*"
+                            Margin="2,1,0,1">
+                        <TextBlock Grid.Column="0"
+                                   Text="•"
+                                   FontSize="12"
+                                   Foreground="{StaticResource CursorYellowBrush}" />
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding Text}"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                      </Grid>
+                      <TextBlock IsVisible="{Binding IsParagraph}"
+                                 Text="{Binding Text}"
+                                 FontSize="12"
+                                 TextWrapping="Wrap" />
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </Border>
+
+          <!-- Download Progress -->
+          <StackPanel IsVisible="{Binding Updater.IsDownloading}" Spacing="4">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Grid.Column="0"
+                         Text="{Binding Updater.DownloadStatusText}"
+                         FontSize="12"
+                         VerticalAlignment="Center" />
+              <Button Grid.Column="1"
+                      Classes="win11-subtle"
+                      Padding="8,2"
+                      Content="Abbrechen"
+                      Command="{Binding Updater.CancelDownloadCommand}" />
+            </Grid>
+            <ProgressBar Minimum="0"
+                         Maximum="100"
+                         Value="{Binding Updater.DownloadPercent}"
+                         Height="4"
+                         Foreground="{StaticResource CursorYellowBrush}" />
+          </StackPanel>
+
+          <!-- Action Buttons -->
+          <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="6">
+            <Button Content="Jetzt aktualisieren"
+                    Classes="accent"
+                    CornerRadius="6"
+                    Padding="12,5"
+                    IsEnabled="{Binding Updater.CanStartDownload}"
+                    Command="{Binding Updater.DownloadAndInstallCommand}" />
+            <Button Content="{Binding Updater.ReleaseNotesToggleLabel}"
+                    Classes="win11-tool"
+                    Padding="10,5"
+                    MinHeight="28"
+                    IsVisible="{Binding Updater.HasAvailableUpdate}"
+                    Command="{Binding Updater.ToggleReleaseNotesCommand}" />
+            <Button Content="Details …"
+                    Classes="win11-tool"
+                    Padding="10,5"
+                    MinHeight="28"
+                    IsVisible="{Binding Updater.HasAvailableUpdate}"
+                    Command="{Binding Updater.OpenUpdateDialogCommand}" />
+            <Button Content="Auf GitHub öffnen"
+                    Classes="win11-tool"
+                    Padding="10,5"
+                    MinHeight="28"
+                    IsVisible="{Binding Updater.IsReadOnlyWarningVisible}"
+                    Command="{Binding Updater.OpenReleaseInBrowserCommand}" />
+            <Button Content="Später"
+                    Classes="win11-subtle"
+                    Padding="10,5"
+                    IsEnabled="{Binding !Updater.IsDownloading}"
+                    Command="{Binding Updater.RemindLaterCommand}" />
+            <Button Content="Diese Version überspringen"
+                    Classes="win11-subtle"
+                    Padding="10,5"
+                    IsVisible="{Binding Updater.HasAvailableUpdate}"
+                    IsEnabled="{Binding !Updater.IsDownloading}"
+                    Command="{Binding Updater.SkipThisVersionCommand}" />
+          </WrapPanel>
+        </StackPanel>
+      </ui:InfoBar.Content>
+    </ui:InfoBar>
+
+    <!-- Row 3: Main Workspace Area -->
+    <Grid Grid.Row="3">
+      <!-- Layer 0: Virtualized Contact Sheet Grid -->
+      <ScrollViewer x:Name="GridScrollViewer"
+                    IsVisible="{Binding HasFolder}"
+                    HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollBarVisibility="Auto">
+        <ir:ItemsRepeater x:Name="PhotoRepeater"
+                          Margin="16"
+                          ItemsSource="{Binding Items}">
+          <ir:ItemsRepeater.Layout>
+            <irl:UniformGridLayout MinItemWidth="{Binding TileWidth}"
+                                   MinItemHeight="{Binding TileTotalHeight}"
+                                   MinColumnSpacing="12"
+                                   MinRowSpacing="16"
+                                   ItemsStretch="Fill"
+                                   MaximumRowsOrColumns="{Binding Columns}" />
+          </ir:ItemsRepeater.Layout>
+          <ir:ItemsRepeater.ItemTemplate>
+            <DataTemplate x:DataType="vm:PhotoTileViewModel">
+              <Grid RowDefinitions="*,26"
+                    RowSpacing="5"
+                    Background="Transparent"
+                    DragDrop.AllowDrop="True"
+                    PointerEntered="Tile_PointerEntered"
+                    PointerMoved="Tile_PointerMoved"
+                    PointerExited="Tile_PointerExited"
+                    ToolTip.Tip="Leertaste · Großansicht    X · Auswahl    P · Pick &amp; weiter    B · Best Shot    R · Drehen">
+                <Grid.ContextMenu>
+                  <ContextMenu>
+                    <MenuItem Header="Großansicht · ␣" Click="ContextInspect_Click" />
+                    <MenuItem Header="{Binding VariantMenuText}"
+                              IsEnabled="{Binding CanMarkVariant}"
+                              Click="ContextMarkVariant_Click" />
+                    <MenuItem Header="{Binding PickToggleMenuText}" Click="ContextPick_Click" />
+                    <MenuItem Header="{Binding BestShotMenuText}" Click="ContextBestShot_Click" />
+                    <MenuItem Header="{Binding ProtectMenuText}" Click="ContextProtect_Click" />
+                    <MenuItem Header="Ansicht drehen · R" Click="ContextRotate_Click" />
+                    <Separator />
+                    <MenuItem Header="Im Fotobuch nach vorn"
+                              IsVisible="{Binding IsManualSequence}"
+                              IsEnabled="{Binding CanMoveEarlier}"
+                              Click="ContextMoveEarlier_Click" />
+                    <MenuItem Header="Im Fotobuch nach hinten"
+                              IsVisible="{Binding IsManualSequence}"
+                              IsEnabled="{Binding CanMoveLater}"
+                              Click="ContextMoveLater_Click" />
+                    <Separator IsVisible="{Binding IsManualSequence}" />
+                    <MenuItem Header="Aussortieren · H" Click="ContextDiscard_Click" />
+                    <MenuItem Header="In den Papierkorb … · Entf" Click="ContextDelete_Click" />
+                  </ContextMenu>
+                </Grid.ContextMenu>
+
+                <!-- Image Frame -->
+                <Grid Grid.Row="0"
+                      PointerPressed="TileImage_PointerPressed"
+                      PointerMoved="TileImage_PointerMoved"
+                      PointerReleased="TileImage_PointerReleased"
+                      Cursor="Hand">
+                  <Border CornerRadius="6"
+                          ClipToBounds="True"
+                          Background="{StaticResource TileBackdropBrush}"
+                          BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+                          BorderThickness="1">
+                    <Grid>
+                      <ctrl:PhotoCanvas Photo="{Binding Photo}"
+                                        MaxPixels="800"
+                                        Priority="GridVisible"
+                                        GuideMode="{Binding Guide}"
+                                        RotationTurns="{Binding EffectiveRotationTurns}" />
+
+                      <!-- Best Shot Red Pencil Circle -->
+                      <ctrl:PencilCircleOverlay IsVisible="{Binding IsBestShot}" />
+
+                      <!-- Quick-Pick Button Top Right -->
+                      <Button HorizontalAlignment="Right"
+                              VerticalAlignment="Top"
+                              Margin="6"
+                              Padding="3"
+                              CornerRadius="14"
+                              Background="#A6000000"
+                              BorderThickness="0"
+                              Opacity="{Binding PickBadgeOpacity}"
+                              Click="TileQuickPick_Click"
+                              ToolTip.Tip="Für Fotobuch auswählen / entfernen (X)">
+                        <Panel>
+                          <ic:SymbolIcon Symbol="CheckmarkCircle"
+                                         FontSize="19"
+                                         Foreground="{StaticResource SelectionRedBrush}"
+                                         IsVisible="{Binding IsPicked}" />
+                          <ic:SymbolIcon Symbol="AddCircle"
+                                         FontSize="19"
+                                         Foreground="#FFF5F5F5"
+                                         IsVisible="{Binding !IsPicked}" />
+                        </Panel>
+                      </Button>
+
+                      <!-- Hover Shortcut Hint -->
+                      <Border IsVisible="{Binding IsHovered}"
+                              VerticalAlignment="Bottom"
+                              HorizontalAlignment="Stretch"
+                              Background="#CC141414"
+                              Padding="6,4"
+                              IsHitTestVisible="False">
+                        <StackPanel IsVisible="{Binding ShowHoverShortcutHint}"
+                                    Orientation="Horizontal"
+                                    HorizontalAlignment="Center"
+                                    Spacing="5">
+                          <ctrl:Keycap Text="␣" />
+                          <TextBlock Text="Vorschau" FontSize="11" Foreground="#FFF2F2F2" VerticalAlignment="Center" />
+                          <ctrl:Keycap Text="X" />
+                          <TextBlock Text="Auswahl" FontSize="11" Foreground="#FFF2F2F2" VerticalAlignment="Center" />
+                          <StackPanel IsVisible="{Binding ShowPickNextHint}"
+                                      Orientation="Horizontal"
+                                      Spacing="4">
+                            <ctrl:Keycap Text="P" />
+                            <TextBlock Text="Pick &amp; weiter" FontSize="11" Foreground="#FFF2F2F2" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </StackPanel>
+                      </Border>
+                    </Grid>
+                  </Border>
+
+                  <!-- Picked Red Border (when not cursor) -->
+                  <Border IsVisible="{Binding ShowUnpickedBorder}"
+                          CornerRadius="6"
+                          BorderBrush="{StaticResource SelectionRedBrush}"
+                          BorderThickness="1.8"
+                          IsHitTestVisible="False" />
+
+                  <!-- Active Yellow Cursor Ring -->
+                  <Border IsVisible="{Binding IsCursor}"
+                          CornerRadius="7"
+                          BorderBrush="#CC000000"
+                          BorderThickness="5"
+                          IsHitTestVisible="False" />
+                  <Border IsVisible="{Binding IsCursor}"
+                          CornerRadius="6"
+                          BorderBrush="{StaticResource CursorYellowBrush}"
+                          BorderThickness="3"
+                          IsHitTestVisible="False" />
+
+                  <!-- Drag & Drop Target Ring -->
+                  <Border IsVisible="{Binding IsDropTarget}"
+                          CornerRadius="6"
+                          BorderBrush="{StaticResource CursorYellowBrush}"
+                          BorderThickness="2"
+                          Background="#26FFCF1F"
+                          IsHitTestVisible="False" />
+                </Grid>
+
+                <!-- Tile Meta / Caption Row -->
+                <Grid Grid.Row="1"
+                      ColumnDefinitions="Auto,*,Auto"
+                      ColumnSpacing="5"
+                      Background="Transparent"
+                      PointerPressed="TileCaption_PointerPressed">
+                  <StackPanel Grid.Column="0"
+                              Orientation="Horizontal"
+                              Spacing="4"
+                              VerticalAlignment="Center">
+                    <ic:SymbolIcon Symbol="SquareMultiple"
+                                   FontSize="12"
+                                   Foreground="{StaticResource CursorYellowBrush}"
+                                   IsVisible="{Binding IsVariantMarked}"
+                                   ToolTip.Tip="Vergleichsvariante" />
+                    <ic:SymbolIcon Symbol="Target"
+                                   FontSize="12"
+                                   Foreground="{StaticResource SelectionRedBrush}"
+                                   IsVisible="{Binding IsBestShot}"
+                                   ToolTip.Tip="Best Shot" />
+                    <ic:SymbolIcon Symbol="LockClosed"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource AppMutedTextBrush}"
+                                   IsVisible="{Binding IsProtected}"
+                                   ToolTip.Tip="Für KI gesperrt" />
+                    <TextBlock Text="{Binding PickNumberText}"
+                               IsVisible="{Binding HasPickNumber}"
+                               FontFamily="Consolas, Cascadia Mono, monospace"
+                               FontSize="11"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource SelectionRedBrush}"
+                               VerticalAlignment="Center" />
+                  </StackPanel>
+
+                  <Panel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding DisplayName}"
+                               FontSize="12"
+                               TextTrimming="CharacterEllipsis"
+                               MaxLines="1"
+                               VerticalAlignment="Center"
+                               IsVisible="{Binding !IsCursor}" />
+                    <TextBlock Text="{Binding DisplayName}"
+                               FontSize="12"
+                               FontWeight="Bold"
+                               TextTrimming="CharacterEllipsis"
+                               MaxLines="1"
+                               VerticalAlignment="Center"
+                               IsVisible="{Binding IsCursor}" />
+                  </Panel>
+
+                  <StackPanel Grid.Column="2"
+                              Orientation="Horizontal"
+                              Spacing="4"
+                              VerticalAlignment="Center"
+                              ToolTip.Tip="{Binding TechnicalTooltip}">
+                    <ic:SymbolIcon Symbol="Blur"
+                                   FontSize="12"
+                                   Foreground="#FFFFA726"
+                                   IsVisible="{Binding ShowSoftBadge}" />
+                    <ic:SymbolIcon Symbol="WeatherSunny"
+                                   FontSize="12"
+                                   Foreground="#FFFFA726"
+                                   IsVisible="{Binding ShowExposureBadge}" />
+                    <TextBlock Text="{Binding ScoreText}"
+                               IsVisible="{Binding HasVisibleScore}"
+                               FontFamily="Consolas, Cascadia Mono, monospace"
+                               FontSize="11"
+                               Foreground="{DynamicResource AppMutedTextBrush}"
+                               VerticalAlignment="Center" />
+                  </StackPanel>
+                </Grid>
+              </Grid>
+            </DataTemplate>
+          </ir:ItemsRepeater.ItemTemplate>
+        </ir:ItemsRepeater>
+      </ScrollViewer>
+
+      <!-- Layer 1a: Welcome Screen -->
+      <views:WelcomeView IsVisible="{Binding !HasFolder}" />
+
+      <!-- Layer 1b: Empty Folder / Empty Selection Overlay -->
+      <StackPanel IsVisible="{Binding ShowEmptyStateOverlay}"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center"
+                  Spacing="12"
+                  Margin="24">
+        <ic:SymbolIcon Symbol="Camera"
+                       FontSize="40"
+                       Foreground="{DynamicResource AppMutedTextBrush}"
+                       HorizontalAlignment="Center" />
+        <TextBlock Text="{Binding EmptyStateTitle}"
+                   FontSize="18"
+                   FontWeight="SemiBold"
+                   HorizontalAlignment="Center" />
+        <TextBlock Text="{Binding EmptyStateDescription}"
+                   Foreground="{DynamicResource AppMutedTextBrush}"
+                   TextAlignment="Center"
+                   MaxWidth="360"
+                   TextWrapping="Wrap"
+                   HorizontalAlignment="Center" />
+        <Button Content="{Binding EmptyStateButtonText}"
+                CornerRadius="6"
+                Padding="14,7"
+                HorizontalAlignment="Center"
+                Command="{Binding HandleEmptyStateActionCommand}" />
+      </StackPanel>
+
+      <!-- Layer 2: Detail Inspector (with Best-Shot Split-View) -->
+      <Grid x:Name="DetailInspector"
+            IsVisible="{Binding IsDetailOpen}"
+            Background="{DynamicResource AppSurfaceBrush}"
+            RowDefinitions="Auto,*,Auto">
+        <!-- Detail Top Bar -->
+        <Border Grid.Row="0"
+                Background="{DynamicResource AppChromeBrush}"
+                BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="10,6">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <Button Grid.Column="0"
+                    Classes="win11-subtle"
+                    Command="{Binding CloseDetailCommand}"
+                    ToolTip.Tip="Zurück zum Kontaktbogen (Esc)">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <ic:SymbolIcon Symbol="ChevronLeft" FontSize="14" />
+                <TextBlock Text="Kontaktbogen" VerticalAlignment="Center" />
+                <ctrl:Keycap Text="Esc" />
+              </StackPanel>
+            </Button>
+
+            <TextBlock Grid.Column="1"
+                       Text="{Binding DetailPositionText}"
+                       FontSize="12"
+                       Foreground="{DynamicResource AppMutedTextBrush}"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center" />
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
+              <Button Classes="win11-subtle"
+                      Command="{Binding StepPreviousCommand}"
+                      IsEnabled="{Binding CanStepPrev}"
+                      ToolTip.Tip="Vorheriges Bild (←)">
+                <ic:SymbolIcon Symbol="ArrowLeft" FontSize="15" />
+              </Button>
+              <Button Classes="win11-subtle"
+                      Command="{Binding StepNextCommand}"
+                      IsEnabled="{Binding CanStepNext}"
+                      ToolTip.Tip="Nächstes Bild (→)">
+                <ic:SymbolIcon Symbol="ArrowRight" FontSize="15" />
+              </Button>
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <!-- Detail Photo / Split-View Host -->
+        <Grid x:Name="DetailSplitGrid"
+              Grid.Row="1"
+              Background="{StaticResource DetailCanvasBrush}">
+          <!-- Best Shot Comparison Pane -->
+          <Grid x:Name="BestShotPane"
+                IsVisible="False">
+            <ctrl:PhotoCanvas Photo="{Binding BestShotPhoto}"
+                              MaxPixels="2048"
+                              Priority="DetailImmediate"
+                              GuideMode="{Binding Guide}"
+                              RotationTurns="{Binding BestShotEffectiveRotation}" />
+            <Border HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    Margin="12"
+                    Padding="10,4"
+                    CornerRadius="12"
+                    Background="#D8181818"
+                    BorderBrush="#33FFFFFF"
+                    BorderThickness="1"
+                    IsHitTestVisible="False">
+              <TextBlock Text="Best Shot"
+                         FontSize="12"
+                         FontWeight="Bold"
+                         Foreground="#FFF8F8F8" />
+            </Border>
+          </Grid>
+
+          <!-- Current Detail Photo Pane -->
+          <Border x:Name="CurrentDetailPane"
+                  Background="{StaticResource DetailCanvasBrush}"
+                  DoubleTapped="DetailCanvas_DoubleTapped"
+                  PointerWheelChanged="DetailCanvas_PointerWheelChanged">
+            <ctrl:PhotoCanvas Photo="{Binding DetailPhoto}"
+                              MaxPixels="{Binding DetailMaxPixels}"
+                              Priority="DetailImmediate"
+                              GuideMode="{Binding Guide}"
+                              RotationTurns="{Binding ActiveDetailRotation}"
+                              Zoom="{Binding Zoom}" />
+          </Border>
+        </Grid>
+
+        <!-- Detail Bottom Info & Curation Bar -->
+        <Border Grid.Row="2"
+                Background="{DynamicResource AppChromeBrush}"
+                BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="14,8">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+              <TextBlock Text="{Binding DetailPhoto.FileName, FallbackValue=''}"
+                         FontSize="13"
+                         FontWeight="SemiBold"
+                         TextTrimming="CharacterEllipsis" />
+              <TextBlock IsVisible="{Binding HasActiveAiVerdict}"
+                         Text="{Binding ActiveAiVerdictText}"
+                         FontSize="11"
+                         Foreground="{DynamicResource AppMutedTextBrush}"
+                         TextWrapping="Wrap"
+                         MaxLines="3" />
+              <TextBlock IsVisible="{Binding HasActiveVisionInfo}"
+                         Text="{Binding ActiveTechnicalSummary}"
+                         FontSize="11"
+                         Foreground="{DynamicResource AppMutedTextBrush}"
+                         TextTrimming="CharacterEllipsis" />
+              <TextBlock IsVisible="{Binding ShowZoomHintInDetail}"
+                         Text="Doppelklick: 100 % · Strg+Mausrad: Zoom"
+                         FontSize="11"
+                         Foreground="{DynamicResource AppMutedTextBrush}" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="1"
+                        Orientation="Horizontal"
+                        Spacing="6"
+                        VerticalAlignment="Center">
+              <Button Classes="win11-tool"
+                      Classes.active="{Binding IsComparingWithBest}"
+                      IsVisible="{Binding CanCompareWithBest}"
+                      Command="{Binding ToggleCompareBestCommand}"
+                      ToolTip.Tip="Mit Best Shot vergleichen (V)">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <ic:SymbolIcon Symbol="SplitHorizontal" FontSize="14" />
+                  <TextBlock Text="Vergleichen" VerticalAlignment="Center" />
+                  <ctrl:Keycap Text="V" />
+                </StackPanel>
+              </Button>
+
+              <Button Classes="win11-tool"
+                      Classes.active="{Binding IsActiveBestShot}"
+                      Command="{Binding ToggleBestShotActiveCommand}"
+                      ToolTip.Tip="Ein Best Shot pro Buch (B)">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <ic:SymbolIcon Symbol="Target" FontSize="14" />
+                  <TextBlock Text="{Binding ActiveBestLabel}" VerticalAlignment="Center" />
+                  <ctrl:Keycap Text="B" />
+                </StackPanel>
+              </Button>
+
+              <Button Classes="win11-tool"
+                      Classes.active="{Binding IsActiveProtected}"
+                      Command="{Binding ToggleProtectionActiveCommand}"
+                      ToolTip.Tip="KI-Sperre für dieses Bild umschalten (L)">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <Panel>
+                    <ic:SymbolIcon Symbol="LockClosed" FontSize="14" IsVisible="{Binding IsActiveProtected}" />
+                    <ic:SymbolIcon Symbol="LockOpen" FontSize="14" IsVisible="{Binding !IsActiveProtected}" />
+                  </Panel>
+                  <ctrl:Keycap Text="L" />
+                </StackPanel>
+              </Button>
+
+              <Button Classes="win11-tool"
+                      Classes.active="{Binding IsActivePicked}"
+                      Command="{Binding TogglePickActiveCommand}"
+                      ToolTip.Tip="Für Fotobuch auswählen / entfernen (X)">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <Panel>
+                    <ic:SymbolIcon Symbol="CheckmarkCircle" FontSize="14" IsVisible="{Binding IsActivePicked}" />
+                    <ic:SymbolIcon Symbol="AddCircle" FontSize="14" IsVisible="{Binding !IsActivePicked}" />
+                  </Panel>
+                  <TextBlock Text="{Binding ActivePickLabel}" VerticalAlignment="Center" />
+                  <ctrl:Keycap Text="X" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Grid>
+        </Border>
+      </Grid>
+    </Grid>
+
+    <!-- Row 4: Unified Analysis Progress Bar -->
+    <Border Grid.Row="4"
+            IsVisible="{Binding IsAnalysisRunning}"
+            Background="{DynamicResource AppChromeBrush}"
+            BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+            BorderThickness="0,1,0,0"
+            Padding="14,7">
+      <StackPanel Spacing="4">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+          <TextBlock Grid.Column="0"
+                     Text="{Binding AnalysisLabel}"
+                     FontSize="12"
+                     FontWeight="SemiBold"
+                     VerticalAlignment="Center" />
+          <TextBlock Grid.Column="1"
+                     Text="{Binding AnalysisCurrentFile}"
+                     FontSize="12"
+                     Foreground="{DynamicResource AppMutedTextBrush}"
+                     TextTrimming="CharacterEllipsis"
+                     VerticalAlignment="Center" />
+          <TextBlock Grid.Column="2"
+                     Text="{Binding AnalysisProgressCounter}"
+                     FontFamily="Consolas, Cascadia Mono, monospace"
+                     FontSize="12"
+                     VerticalAlignment="Center" />
+          <Button Grid.Column="3"
+                  Classes="win11-subtle"
+                  Padding="8,2"
+                  Command="{Binding StopAnalysisCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <ic:SymbolIcon Symbol="Stop" FontSize="12" />
+              <TextBlock Text="Stopp" FontSize="11" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </Grid>
+        <ProgressBar Minimum="0"
+                     Maximum="100"
+                     Value="{Binding AnalysisProgressPercent}"
+                     Height="4"
+                     Foreground="{StaticResource CursorYellowBrush}" />
+      </StackPanel>
+    </Border>
+
+    <!-- Row 5: Footer Bar -->
+    <Border Grid.Row="5"
+            Background="{DynamicResource AppChromeBrush}"
+            BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+            BorderThickness="0,1,0,0"
+            Padding="14,7">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+        <!-- Left: Loading / Status -->
+        <StackPanel Grid.Column="0"
+                    Orientation="Horizontal"
+                    Spacing="8"
+                    VerticalAlignment="Center">
+          <ProgressBar IsIndeterminate="True"
+                       IsVisible="{Binding IsLoadingFolder}"
+                       Width="72"
+                       Height="4"
+                       VerticalAlignment="Center" />
+          <TextBlock Text="{Binding StatusText}"
+                     FontSize="12"
+                     Foreground="{DynamicResource AppMutedTextBrush}"
+                     TextTrimming="CharacterEllipsis"
+                     VerticalAlignment="Center" />
+        </StackPanel>
+
+        <!-- Right: Zoom/Tile Controls + Export -->
+        <StackPanel Grid.Column="1"
+                    Orientation="Horizontal"
+                    Spacing="8"
+                    VerticalAlignment="Center">
+          <Button Classes="win11-subtle"
+                  Command="{Binding ZoomOutCommand}"
+                  ToolTip.Tip="Verkleinern (-)">
+            <ic:SymbolIcon Symbol="ZoomOut" FontSize="14" />
+          </Button>
+
+          <Slider IsVisible="{Binding !IsDetailOpen}"
+                  Minimum="100"
+                  Maximum="380"
+                  Width="84"
+                  Value="{Binding TileWidth, Mode=TwoWay}"
+                  VerticalAlignment="Center"
+                  ToolTip.Tip="Vorschaugröße" />
+
+          <TextBlock IsVisible="{Binding IsDetailOpen}"
+                     Text="{Binding ZoomDisplay}"
+                     FontSize="12"
+                     FontFamily="Consolas, Cascadia Mono, monospace"
+                     MinWidth="48"
+                     TextAlignment="Center"
+                     VerticalAlignment="Center" />
+
+          <Button Classes="win11-subtle"
+                  Command="{Binding ZoomInCommand}"
+                  ToolTip.Tip="Vergrößern (+)">
+            <ic:SymbolIcon Symbol="ZoomIn" FontSize="14" />
+          </Button>
+
+          <Border Width="1" Height="16" Background="{DynamicResource AppSubtleBorderBrush}" Margin="2,0" />
+
+          <Button Classes="win11-tool"
+                  Command="{Binding ExportSelectionCommand}"
+                  IsEnabled="{Binding CanExport}"
+                  ToolTip.Tip="Ausgewählte Originale in neuen Fotobuch-Ordner kopieren und öffnen (E)">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <ic:SymbolIcon Symbol="FolderAdd" FontSize="14" />
+              <TextBlock Text="{Binding ExportButtonLabel}" VerticalAlignment="Center" />
+              <ctrl:Keycap Text="E" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="win11-subtle"
+                  IsVisible="{Binding HasExportFolder}"
+                  Command="{Binding OpenLastExportFolderCommand}"
+                  ToolTip.Tip="Letzten Auswahlordner im Explorer öffnen (F)">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <ic:SymbolIcon Symbol="FolderOpen" FontSize="14" />
+              <ctrl:Keycap Text="F" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

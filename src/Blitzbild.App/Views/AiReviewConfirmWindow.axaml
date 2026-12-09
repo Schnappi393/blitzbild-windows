@@ -1,0 +1,60 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ic="using:FluentIcons.Avalonia"
+        x:Class="Blitzbild.App.Views.AiReviewConfirmWindow"
+        Title="KI-Bewertung starten"
+        Width="430"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppSurfaceBrush}">
+  <StackPanel Margin="22" Spacing="14">
+    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+      <ic:SymbolIcon x:Name="ProviderIcon" Symbol="Sparkle" FontSize="22" VerticalAlignment="Center" />
+      <StackPanel>
+        <TextBlock x:Name="TitleText" FontSize="18" FontWeight="Bold" />
+        <TextBlock x:Name="ModelText"
+                   FontFamily="Consolas, Cascadia Mono, monospace"
+                   FontSize="12"
+                   Foreground="{DynamicResource AppMutedTextBrush}" />
+      </StackPanel>
+    </StackPanel>
+
+    <Border CornerRadius="6"
+            Padding="3"
+            Background="{DynamicResource AppCardBrush}"
+            BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+            BorderThickness="1">
+      <Grid ColumnDefinitions="*,*,*" ColumnSpacing="4">
+        <Button x:Name="BtnSingle" Grid.Column="0" Classes="win11-tool" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Einzelbild" Click="Scope_Click" Tag="Single" />
+        <Button x:Name="BtnSelection" Grid.Column="1" Classes="win11-tool" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Auswahl" Click="Scope_Click" Tag="Selection" />
+        <Button x:Name="BtnFolder" Grid.Column="2" Classes="win11-tool" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Ordner" Click="Scope_Click" Tag="Folder" />
+      </Grid>
+    </Border>
+
+    <TextBlock x:Name="PrivacyHintText"
+               TextWrapping="Wrap"
+               FontSize="13" />
+
+    <TextBlock x:Name="CountText"
+               FontSize="14"
+               FontWeight="SemiBold" />
+
+    <StackPanel Orientation="Horizontal"
+                HorizontalAlignment="Right"
+                Spacing="8"
+                Margin="0,4,0,0">
+      <Button Content="Abbrechen"
+              CornerRadius="6"
+              Padding="14,7"
+              Click="Cancel_Click" />
+      <Button x:Name="StartButton"
+              Content="Bewertung starten"
+              Classes="accent"
+              CornerRadius="6"
+              Padding="16,7"
+              Click="Start_Click" />
+    </StackPanel>
+  </StackPanel>
+</Window>

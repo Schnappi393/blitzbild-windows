@@ -1,0 +1,61 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Styles.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="AppSurfaceBrush" Color="#FF1C1C1F" />
+          <SolidColorBrush x:Key="AppMicaSurfaceBrush" Color="#D81C1C1F" />
+          <SolidColorBrush x:Key="AppChromeBrush" Color="#FF151517" />
+          <SolidColorBrush x:Key="AppCardBrush" Color="#FF26262A" />
+          <SolidColorBrush x:Key="AppCardHoverBrush" Color="#FF303036" />
+          <SolidColorBrush x:Key="AppSubtleBorderBrush" Color="#FF34343A" />
+          <SolidColorBrush x:Key="AppMutedTextBrush" Color="#FFA8A8B2" />
+          <SolidColorBrush x:Key="KeycapBackgroundBrush" Color="#1AFFFFFF" />
+          <SolidColorBrush x:Key="KeycapBorderBrush" Color="#3DFFFFFF" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="AppSurfaceBrush" Color="#FFF3F3F5" />
+          <SolidColorBrush x:Key="AppMicaSurfaceBrush" Color="#D8F3F3F5" />
+          <SolidColorBrush x:Key="AppChromeBrush" Color="#FFEAEAEF" />
+          <SolidColorBrush x:Key="AppCardBrush" Color="#FFFFFFFF" />
+          <SolidColorBrush x:Key="AppCardHoverBrush" Color="#FFF7F7FA" />
+          <SolidColorBrush x:Key="AppSubtleBorderBrush" Color="#FFD6D6DC" />
+          <SolidColorBrush x:Key="AppMutedTextBrush" Color="#FF5C5C66" />
+          <SolidColorBrush x:Key="KeycapBackgroundBrush" Color="#12000000" />
+          <SolidColorBrush x:Key="KeycapBorderBrush" Color="#30000000" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+
+      <SolidColorBrush x:Key="CursorYellowBrush" Color="#FFFFCF1F" />
+      <SolidColorBrush x:Key="SelectionRedBrush" Color="#FFD64F3D" />
+      <SolidColorBrush x:Key="DetailCanvasBrush" Color="#FF09090A" />
+      <SolidColorBrush x:Key="TileBackdropBrush" Color="#FF000000" />
+    </ResourceDictionary>
+  </Styles.Resources>
+
+  <Style Selector="Button.win11-tool">
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <Style Selector="Button.win11-tool:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AppCardHoverBrush}" />
+  </Style>
+
+  <Style Selector="Button.win11-tool.active">
+    <Setter Property="Background" Value="#32D64F3D" />
+    <Setter Property="BorderBrush" Value="{StaticResource SelectionRedBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+
+  <Style Selector="Button.win11-subtle">
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="8,5" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+</Styles>

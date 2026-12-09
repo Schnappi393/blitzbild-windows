@@ -1,0 +1,134 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctrl="using:Blitzbild.App.Controls"
+        xmlns:views="using:Blitzbild.App.Views"
+        x:Class="Blitzbild.App.Views.VariantComparisonWindow"
+        Title="Variantenvergleich"
+        Width="580"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppSurfaceBrush}">
+  <StackPanel Margin="22" Spacing="12">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+      <TextBlock Grid.Column="0" Text="Variantenvergleich" FontSize="19" FontWeight="Bold" VerticalAlignment="Center" />
+      <TextBlock x:Name="BookNameText"
+                 Grid.Column="1"
+                 FontSize="12"
+                 Foreground="{DynamicResource AppMutedTextBrush}"
+                 MaxWidth="200"
+                 TextTrimming="CharacterEllipsis"
+                 VerticalAlignment="Center" />
+    </Grid>
+
+    <TextBox x:Name="GoalBox"
+             Watermark="Buchziel festlegen (z. B. Welche Stimmung soll das Buch tragen?)"
+             AcceptsReturn="True"
+             TextWrapping="Wrap"
+             MaxHeight="72"
+             CornerRadius="6"
+             TextChanged="GoalBox_TextChanged" />
+
+    <!-- Numbered Variant Mini-Grid -->
+    <ScrollViewer MaxHeight="210"
+                  HorizontalScrollBarVisibility="Disabled"
+                  VerticalScrollBarVisibility="Auto">
+      <ItemsControl x:Name="VariantsItems">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <WrapPanel Orientation="Horizontal" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="views:VariantTileItem">
+            <StackPanel Width="102" Margin="0,0,8,8" Spacing="3">
+              <Border Width="102"
+                      Height="82"
+                      CornerRadius="5"
+                      ClipToBounds="True"
+                      BorderThickness="{Binding BorderThickness}"
+                      BorderBrush="{Binding BorderBrush}"
+                      Background="Black">
+                <ctrl:PhotoCanvas Photo="{Binding Photo}"
+                                  MaxPixels="420"
+                                  Priority="DetailImmediate" />
+              </Border>
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <TextBlock Text="{Binding NumberLabel}"
+                           FontFamily="Consolas, Cascadia Mono, monospace"
+                           FontSize="11"
+                           Foreground="{DynamicResource AppMutedTextBrush}" />
+                <TextBlock Text="{Binding DisplayName}"
+                           FontSize="11"
+                           TextTrimming="CharacterEllipsis"
+                           MaxWidth="78" />
+              </StackPanel>
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+
+    <!-- Winner & Reason -->
+    <StackPanel x:Name="VerdictPanel" IsVisible="False" Spacing="4">
+      <TextBlock x:Name="FavoriteTitleText" FontSize="14" FontWeight="Bold" />
+      <SelectableTextBlock x:Name="ReasonText"
+                           FontSize="13"
+                           TextWrapping="Wrap" />
+    </StackPanel>
+
+    <!-- Provider Selector -->
+    <Border CornerRadius="6"
+            Padding="3"
+            Background="{DynamicResource AppCardBrush}"
+            BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+            BorderThickness="1">
+      <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="4">
+        <Button x:Name="BtnLmStudio" Grid.Column="0" Classes="win11-tool" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="LM Studio" Click="Provider_Click" Tag="LmStudio" />
+        <Button x:Name="BtnOllama" Grid.Column="1" Classes="win11-tool" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Ollama" Click="Provider_Click" Tag="Ollama" />
+        <Button x:Name="BtnOpenAi" Grid.Column="2" Classes="win11-tool" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="OpenAI" Click="Provider_Click" Tag="OpenAi" />
+        <Button x:Name="BtnClaude" Grid.Column="3" Classes="win11-tool" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Content="Claude" Click="Provider_Click" Tag="Claude" />
+      </Grid>
+    </Border>
+
+    <TextBlock x:Name="ProviderHintText"
+               FontSize="12"
+               Foreground="{DynamicResource AppMutedTextBrush}"
+               TextWrapping="Wrap" />
+
+    <StackPanel x:Name="ProgressPanel" IsVisible="False" Spacing="5">
+      <TextBlock x:Name="ProgressLabel" FontSize="12" FontWeight="SemiBold" />
+      <ProgressBar IsIndeterminate="True" Height="5" Foreground="{StaticResource CursorYellowBrush}" />
+    </StackPanel>
+
+    <TextBlock x:Name="ErrorText"
+               IsVisible="False"
+               FontSize="12"
+               Foreground="{StaticResource SelectionRedBrush}"
+               TextWrapping="Wrap" />
+
+    <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,4,0,0">
+      <Button Grid.Column="0"
+              Content="Schließen"
+              CornerRadius="6"
+              Padding="14,7"
+              Click="Close_Click" />
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+        <Button x:Name="StartButton"
+                Content="Vergleich starten"
+                Classes="accent"
+                CornerRadius="6"
+                Padding="16,7"
+                Click="Start_Click" />
+        <Button x:Name="AcceptButton"
+                Content="Favorit übernehmen"
+                Classes="accent"
+                CornerRadius="6"
+                Padding="16,7"
+                IsVisible="False"
+                Click="Accept_Click" />
+      </StackPanel>
+    </Grid>
+  </StackPanel>
+</Window>

@@ -1,0 +1,21 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Blitzbild.App.Controls.Keycap"
+             x:Name="Root"
+             IsHitTestVisible="False">
+  <Border Padding="5,1"
+          MinWidth="18"
+          MinHeight="18"
+          CornerRadius="4"
+          Background="{DynamicResource KeycapBackgroundBrush}"
+          BorderBrush="{DynamicResource KeycapBorderBrush}"
+          BorderThickness="0.8">
+    <TextBlock Text="{Binding Text, ElementName=Root}"
+               FontFamily="Consolas, Cascadia Mono, monospace"
+               FontSize="10"
+               FontWeight="Medium"
+               Foreground="{DynamicResource AppMutedTextBrush}"
+               HorizontalAlignment="Center"
+               VerticalAlignment="Center" />
+  </Border>
+</UserControl>

@@ -1,0 +1,119 @@
+name: Build & Release Windows x64
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-win-x64:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore & Test
+        run: |
+          dotnet restore Blitzbild.sln
+          dotnet build Blitzbild.sln -c Release --no-restore
+          dotnet test Blitzbild.sln -c Release --no-build
+
+      - name: Publish & Package win-x64
+        run: |
+          chmod +x scripts/build-win.sh
+          ./scripts/build-win.sh --package
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: blitzbild-win-x64
+          path: |
+            dist/Blitzbild-win-x64.zip
+            dist/SHA256SUMS.txt
+
+  build-win-installer:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish win-x64
+        shell: pwsh
+        run: |
+          dotnet publish src/Blitzbild.App/Blitzbild.App.csproj -c Release -r win-x64 --self-contained true -o dist/win-x64
+
+      - name: Build Windows Setup Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $ver = "1.0.0"
+          if ($env:GITHUB_REF_NAME -match '^v(\d+\.\d+\.\d+)$') {
+            $ver = $Matches[1]
+          }
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          & $iscc "/DMyAppVersion=$ver" "packaging\Blitzbild.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $hash = (Get-FileHash "dist\Blitzbild-Setup-win-x64.exe" -Algorithm SHA256).Hash.ToLower()
+          "$hash  Blitzbild-Setup-win-x64.exe" | Out-File -Encoding ascii "dist\SHA256SUMS-installer.txt"
+
+      - name: Upload Setup Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: blitzbild-setup-win-x64
+          path: |
+            dist/Blitzbild-Setup-win-x64.exe
+            dist/SHA256SUMS-installer.txt
+
+  publish-release:
+    needs: [build-win-x64, build-win-installer]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Windows ZIP Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: blitzbild-win-x64
+          path: release-assets
+
+      - name: Download Windows Setup Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: blitzbild-setup-win-x64
+          path: release-assets
+
+      - name: Generate combined SHA256SUMS.txt
+        working-directory: release-assets
+        run: |
+          sha256sum Blitzbild-win-x64.zip Blitzbild-Setup-win-x64.exe > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        working-directory: release-assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$TAG" --repo "${{ github.repository }}" --clobber \
+              Blitzbild-win-x64.zip Blitzbild-Setup-win-x64.exe SHA256SUMS.txt
+          else
+            gh release create "$TAG" --repo "${{ github.repository }}" \
+              --title "Blitzbild $TAG" \
+              --generate-notes \
+              Blitzbild-win-x64.zip Blitzbild-Setup-win-x64.exe SHA256SUMS.txt
+          fi

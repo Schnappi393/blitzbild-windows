@@ -1,0 +1,83 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ctrl="using:Blitzbild.App.Controls"
+        xmlns:ic="using:FluentIcons.Avalonia"
+        xmlns:views="using:Blitzbild.App.Views"
+        x:Class="Blitzbild.App.Views.CommandPaletteWindow"
+        Title="Befehle suchen"
+        Width="440"
+        Height="400"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppSurfaceBrush}">
+  <Grid RowDefinitions="Auto,*,Auto">
+    <!-- Search Header -->
+    <Border Grid.Row="0"
+            BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="14,12">
+      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+        <ic:SymbolIcon Grid.Column="0"
+                       Symbol="Search"
+                       FontSize="16"
+                       Foreground="{DynamicResource AppMutedTextBrush}"
+                       VerticalAlignment="Center" />
+        <TextBox x:Name="SearchBox"
+                 Grid.Column="1"
+                 Watermark="Befehl oder Taste suchen"
+                 BorderThickness="0"
+                 Background="Transparent"
+                 VerticalAlignment="Center"
+                 TextChanged="SearchBox_TextChanged" />
+        <ctrl:Keycap Grid.Column="2" Text="Esc" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <!-- Results List -->
+    <Grid Grid.Row="1">
+      <ListBox x:Name="CommandList"
+               Padding="6"
+               Background="Transparent"
+               DoubleTapped="CommandList_DoubleTapped">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="views:CommandPaletteItem">
+            <Grid ColumnDefinitions="*,Auto"
+                  Margin="4,2"
+                  Opacity="{Binding RowOpacity}">
+              <TextBlock Grid.Column="0"
+                         Text="{Binding Title}"
+                         FontSize="13"
+                         VerticalAlignment="Center"
+                         TextTrimming="CharacterEllipsis" />
+              <ctrl:Keycap Grid.Column="1"
+                           Text="{Binding KeyDisplay}"
+                           VerticalAlignment="Center" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <TextBlock x:Name="EmptyLabel"
+                 Text="Kein passender Befehl"
+                 Foreground="{DynamicResource AppMutedTextBrush}"
+                 HorizontalAlignment="Center"
+                 VerticalAlignment="Center"
+                 IsVisible="False" />
+    </Grid>
+
+    <!-- Footer Hint -->
+    <Border Grid.Row="2"
+            Background="{DynamicResource AppChromeBrush}"
+            BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+            BorderThickness="0,1,0,0"
+            Padding="12,8">
+      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <ctrl:Keycap Text="↑↓" />
+        <TextBlock Text="Navigieren" FontSize="11" Foreground="{DynamicResource AppMutedTextBrush}" VerticalAlignment="Center" />
+        <ctrl:Keycap Text="↵" />
+        <TextBlock Text="Ausführen" FontSize="11" Foreground="{DynamicResource AppMutedTextBrush}" VerticalAlignment="Center" />
+      </StackPanel>
+    </Border>
+  </Grid>
+</Window>
