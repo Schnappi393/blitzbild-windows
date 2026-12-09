@@ -1,15 +1,19 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Blitzbild.Ai;
 using Blitzbild.App.ViewModels;
+using Blitzbild.Core.Diagnostics;
 using Blitzbild.Core.Persistence;
 
 namespace Blitzbild.App.Views;
 
 public partial class ProviderSettingsWindow : Window
 {
+    private const string GoogleAiStudioApiKeyUrl = "https://aistudio.google.com/apikey";
+
     private readonly AiSettingsStore _settingsStore = new();
     private readonly ISecretStore _secretStore = new DpapiSecretStore();
     private readonly PhotoReviewService _reviewService = new();
@@ -97,6 +101,7 @@ public partial class ProviderSettingsWindow : Window
         var key = _secretStore.ReadKey(AiProvider.Gemini);
         var hasKey = !string.IsNullOrWhiteSpace(key);
         DeleteKeyButton.IsVisible = hasKey;
+        ApiKeyGuideExpander.IsExpanded = !hasKey;
         SecretBox.Text = string.Empty;
         StatusText.Text = hasKey
             ? "Google Gemini eingerichtet"
@@ -182,6 +187,7 @@ public partial class ProviderSettingsWindow : Window
     {
         _secretStore.DeleteKey(AiProvider.Gemini);
         DeleteKeyButton.IsVisible = false;
+        ApiKeyGuideExpander.IsExpanded = true;
         SecretBox.Text = string.Empty;
         StatusText.Text = "Gemini-API-Schlüssel entfernt";
     }
@@ -202,6 +208,10 @@ public partial class ProviderSettingsWindow : Window
 
             var hasKey = !string.IsNullOrWhiteSpace(_secretStore.ReadKey(AiProvider.Gemini));
             DeleteKeyButton.IsVisible = hasKey;
+            if (hasKey)
+            {
+                ApiKeyGuideExpander.IsExpanded = false;
+            }
             StatusText.Text = hasKey
                 ? $"Gespeichert · {_settings.GetModel(AiProvider.Gemini)}"
                 : "Gespeichert · noch kein Gemini-Schlüssel hinterlegt";
@@ -331,6 +341,40 @@ public partial class ProviderSettingsWindow : Window
         else
         {
             btn.Classes.Remove("active");
+        }
+    }
+
+    private void OpenAiStudio_Click(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(GoogleAiStudioApiKeyUrl) { UseShellExecute = true });
+            StatusText.Text = "Google AI Studio im Browser geöffnet.";
+        }
+        catch (Exception ex)
+        {
+            AppDiagnostics.Warning("Einstellungen", "Google AI Studio konnte nicht im Browser geöffnet werden.", exception: ex);
+            StatusText.Text = $"Browser konnte nicht geöffnet werden: {ex.Message}";
+        }
+    }
+
+    private async void CopyAiStudioUrl_Click(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (Clipboard is not null)
+            {
+                await Clipboard.SetTextAsync(GoogleAiStudioApiKeyUrl);
+                StatusText.Text = "Link zu Google AI Studio in die Zwischenablage kopiert.";
+            }
+            else
+            {
+                StatusText.Text = "Zwischenablage nicht verfügbar.";
+            }
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Link konnte nicht kopiert werden: {ex.Message}";
         }
     }
 
