@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Blitzbild.Ai;
 using Blitzbild.Core.Books;
 using Blitzbild.Core.Files;
@@ -165,7 +166,25 @@ public partial class VariantComparisonWindow : Window
                 model,
                 baseUrl,
                 apiKey,
-                cts.Token);
+                cts.Token,
+                fallback =>
+                {
+                    try
+                    {
+                        var updated = _settingsStore.Load();
+                        updated.SetModel(AiProvider.Gemini, fallback);
+                        _settingsStore.Save(updated);
+                    }
+                    catch
+                    {
+                        // Ignore settings persistence errors on fallback.
+                    }
+
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        ProviderHintText.Text = $"{fallback} · Buchziel und markierte Vorschauen werden mit Google Gemini verglichen";
+                    });
+                });
 
             if (!cts.IsCancellationRequested)
             {

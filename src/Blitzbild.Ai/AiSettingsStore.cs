@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Blitzbild.Core.Diagnostics;
 
 namespace Blitzbild.Ai;
 
@@ -11,7 +12,8 @@ public sealed class AiSettings
     public string GetModel(AiProvider provider)
     {
         if (Models.TryGetValue(provider.DisplayName(), out var custom) &&
-            !string.IsNullOrWhiteSpace(custom))
+            !string.IsNullOrWhiteSpace(custom) &&
+            !AiProviderMetadata.IsRetiredLegacyModel(custom))
         {
             return custom.Trim();
         }
@@ -72,6 +74,26 @@ public sealed class AiSettingsStore
             settings.Models = settings.Models is null
                 ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 : new Dictionary<string, string>(settings.Models, StringComparer.OrdinalIgnoreCase);
+
+            var geminiKey = AiProvider.Gemini.DisplayName();
+            if (settings.Models.TryGetValue(geminiKey, out var configured) &&
+                AiProviderMetadata.IsRetiredLegacyModel(configured))
+            {
+                var migrated = AiProvider.Gemini.DefaultModel();
+                settings.Models[geminiKey] = migrated;
+                AppDiagnostics.Info(
+                    "Gemini",
+                    $"Veraltetes Gemini-Modell '{configured}' automatisch auf '{migrated}' aktualisiert.");
+                try
+                {
+                    Save(settings);
+                }
+                catch
+                {
+                    // Persistence failure during migration must not block loading settings.
+                }
+            }
+
             return settings;
         }
         catch

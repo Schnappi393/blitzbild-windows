@@ -43,7 +43,8 @@ public sealed class BookComparisonService : IDisposable
         string model,
         string baseUrl,
         string? apiKey,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Action<string>? onModelFallback = null)
     {
         if (string.IsNullOrWhiteSpace(apiKey))
         {
@@ -58,7 +59,66 @@ public sealed class BookComparisonService : IDisposable
             goal.Trim();
 
         var resolvedModel = string.IsNullOrWhiteSpace(model) ? provider.DefaultModel() : model.Trim();
-        var endpoint = PhotoReviewService.BuildCompletionEndpoint(baseUrl, resolvedModel);
+        var (status, body) = await SendComparisonRequestAsync(prompt, base64, resolvedModel, baseUrl, apiKey, ct);
+
+        if (status == HttpStatusCode.NotFound &&
+            PhotoReviewService.TryResolveFallbackModel(resolvedModel, body, provider) is { } fallbackModel)
+        {
+            AppDiagnostics.Warning(
+                "Gemini",
+                $"Modell '{resolvedModel}' nicht verfügbar (HTTP 404) – wechsle automatisch auf '{fallbackModel}'.",
+                body.Length <= 600 ? body : string.Concat(body.AsSpan(0, 600), " …"));
+
+            var (retryStatus, retryBody) = await SendComparisonRequestAsync(prompt, base64, fallbackModel, baseUrl, apiKey, ct);
+            if (retryStatus == HttpStatusCode.OK)
+            {
+                onModelFallback?.Invoke(fallbackModel);
+                return ParseVerdict(retryBody, provider, photos.Count);
+            }
+
+            status = retryStatus;
+            body = retryBody;
+            resolvedModel = fallbackModel;
+        }
+
+        if (status != HttpStatusCode.OK)
+        {
+            var code = (int)status;
+            var apiMessage = PhotoReviewService.TryExtractGeminiErrorMessage(body);
+            AppDiagnostics.Error(
+                "Gemini",
+                $"Variantenvergleich fehlgeschlagen (HTTP {code}, Modell: {resolvedModel})",
+                body.Length <= 600 ? body : string.Concat(body.AsSpan(0, 600), " …"));
+            if (code is 401 or 403 ||
+                (code == 400 && body.Contains("API_KEY_INVALID", StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new AiReviewException($"Der {provider.DisplayName()}-API-Schlüssel ist ungültig.", alreadyLogged: true);
+            }
+
+            if (code == 404)
+            {
+                var detail = string.IsNullOrWhiteSpace(apiMessage) ? string.Empty : $" ({apiMessage})";
+                throw new AiReviewException(
+                    $"Das Gemini-Modell '{resolvedModel}' ist nicht mehr verfügbar (HTTP 404). Bitte wähle in den Einstellungen unter 'Modelle laden' ein aktuelles Modell.{detail}",
+                    alreadyLogged: true);
+            }
+
+            var extra = string.IsNullOrWhiteSpace(apiMessage) ? string.Empty : $" ({apiMessage})";
+            throw new AiReviewException($"Gemini-Vergleich fehlgeschlagen (HTTP {code}). Prüfe Modellnamen und Verbindung.{extra}", alreadyLogged: true);
+        }
+
+        return ParseVerdict(body, provider, photos.Count);
+    }
+
+    private async Task<(HttpStatusCode StatusCode, string Body)> SendComparisonRequestAsync(
+        string prompt,
+        string base64,
+        string model,
+        string baseUrl,
+        string? apiKey,
+        CancellationToken ct)
+    {
+        var endpoint = PhotoReviewService.BuildCompletionEndpoint(baseUrl, model);
         using var req = new HttpRequestMessage(HttpMethod.Post, endpoint);
         PhotoReviewService.AttachProviderHeaders(req, apiKey);
         req.Content = new StringContent(
@@ -68,22 +128,7 @@ public sealed class BookComparisonService : IDisposable
 
         using var response = await _http.SendAsync(req, ct);
         var body = await response.Content.ReadAsStringAsync(ct);
-        if (response.StatusCode != HttpStatusCode.OK)
-        {
-            var code = (int)response.StatusCode;
-            AppDiagnostics.Error(
-                "Gemini",
-                $"Variantenvergleich fehlgeschlagen (HTTP {code}, Modell: {resolvedModel})",
-                body.Length <= 600 ? body : string.Concat(body.AsSpan(0, 600), " …"));
-            if (code is 401 or 403 ||
-                (code == 400 && body.Contains("API_KEY_INVALID", StringComparison.OrdinalIgnoreCase)))
-            {
-                throw new AiReviewException($"Der {provider.DisplayName()}-API-Schlüssel ist ungültig.");
-            }
-            throw new AiReviewException($"Gemini-Vergleich fehlgeschlagen (HTTP {code}). Prüfe Modellnamen und Verbindung.");
-        }
-
-        return ParseVerdict(body, provider, photos.Count);
+        return (response.StatusCode, body);
     }
 
     public static BookVerdict ParseVerdict(string responseJson, AiProvider provider, int photoCount)
@@ -179,7 +224,6 @@ public sealed class BookComparisonService : IDisposable
             },
             ["generationConfig"] = new Dictionary<string, object>
             {
-                ["temperature"] = 0.2,
                 ["responseMimeType"] = "application/json",
                 ["responseSchema"] = schema
             }

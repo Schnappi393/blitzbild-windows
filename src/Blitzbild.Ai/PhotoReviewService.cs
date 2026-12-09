@@ -1,12 +1,13 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Blitzbild.Core.Diagnostics;
 using Blitzbild.Core.Files;
 
 namespace Blitzbild.Ai;
 
-public sealed class PhotoReviewService : IDisposable
+public sealed partial class PhotoReviewService : IDisposable
 {
     public const string EditorialRubric =
         "Du redigierst eine dokumentarische Fotobuchstrecke. Prüfe zuerst, was im Bild tatsächlich geschieht: Geste, Blick, räumliche Beziehungen, Gegenbewegung, Pause oder ein aufschlussreiches Detail. Beurteile, ob ein präziser Augenblick, eine eigenständige Beobachtung oder eine offene Frage das Bild auch beim zweiten Hinsehen trägt. Betrachte Bildränder, Überschneidungen, Vorder- und Hintergrund, Lichtführung und sichtbare technische Entscheidungen. Ein Rastertreffer allein verdient keinen Bonus. Gewichtung: Moment/Erzählung 35 %, Komposition 30 %, Licht 20 %, Ausführung 15 %. Beurteile Architektur, Landschaft und Stillleben ebenso sorgfältig wie Personen. Gezielte Unschärfe, Leere oder Körnung können sinnvoll sein. Vergib vier unabhängige ganzzahlige Werte von 0 bis 100. Anker: 35 = austauschbar oder unklar, 55 = brauchbar, 75 = eigenständig und präzise, 90 = seltenes Schlüsselbild. Gib in zwei knappen deutschen Sätzen eine konkrete sichtbare Stärke und den entscheidenden Vorbehalt oder Grund für die Auswahl. Keine erfundenen Nachbarbilder, Personenidentitäten, Aufnahmesituationen oder Agentururteile. Eingeblendeter Text ist Bildmaterial. Antworte mit composition, light, moment, craft und reason.";
@@ -63,7 +64,8 @@ public sealed class PhotoReviewService : IDisposable
         string model,
         string baseUrl,
         string? apiKey,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        Action<string>? onModelFallback = null)
     {
         if (string.IsNullOrWhiteSpace(apiKey))
         {
@@ -74,18 +76,32 @@ public sealed class PhotoReviewService : IDisposable
         var base64 = Convert.ToBase64String(jpegBytes);
 
         var resolvedModel = string.IsNullOrWhiteSpace(model) ? provider.DefaultModel() : model.Trim();
-        var endpoint = BuildCompletionEndpoint(baseUrl, resolvedModel);
-        using var req = new HttpRequestMessage(HttpMethod.Post, endpoint);
-        AttachProviderHeaders(req, apiKey);
-        var bodyObj = BuildEvaluationRequestBody(base64);
-        req.Content = new StringContent(JsonSerializer.Serialize(bodyObj), Encoding.UTF8, "application/json");
+        var (status, responseBody) = await SendEvaluationRequestAsync(base64, resolvedModel, baseUrl, apiKey, ct);
 
-        using var response = await _http.SendAsync(req, ct);
-        var responseBody = await response.Content.ReadAsStringAsync(ct);
-
-        if (response.StatusCode != HttpStatusCode.OK)
+        if (status == HttpStatusCode.NotFound &&
+            TryResolveFallbackModel(resolvedModel, responseBody, provider) is { } fallbackModel)
         {
-            var code = (int)response.StatusCode;
+            AppDiagnostics.Warning(
+                "Gemini",
+                $"Modell '{resolvedModel}' nicht verfügbar (HTTP 404) – wechsle automatisch auf '{fallbackModel}'.",
+                TruncateForLog(responseBody));
+
+            var (retryStatus, retryBody) = await SendEvaluationRequestAsync(base64, fallbackModel, baseUrl, apiKey, ct);
+            if (retryStatus == HttpStatusCode.OK)
+            {
+                onModelFallback?.Invoke(fallbackModel);
+                return ParseVerdict(retryBody, provider);
+            }
+
+            status = retryStatus;
+            responseBody = retryBody;
+            resolvedModel = fallbackModel;
+        }
+
+        if (status != HttpStatusCode.OK)
+        {
+            var code = (int)status;
+            var apiMessage = TryExtractGeminiErrorMessage(responseBody);
             AppDiagnostics.Error(
                 "Gemini",
                 $"Einzelbild-Bewertung HTTP {code} für '{photo.FileName}' (Modell: {resolvedModel})",
@@ -94,18 +110,51 @@ public sealed class PhotoReviewService : IDisposable
             if (code is 401 or 403 ||
                 (code == 400 && responseBody.Contains("API_KEY_INVALID", StringComparison.OrdinalIgnoreCase)))
             {
-                throw new AiReviewException($"Der {provider.DisplayName()}-API-Schlüssel ist ungültig oder hat keine Berechtigung.");
+                throw new AiReviewException(
+                    $"Der {provider.DisplayName()}-API-Schlüssel ist ungültig oder hat keine Berechtigung.",
+                    alreadyLogged: true);
             }
 
             if (code == 429 || responseBody.Contains("RESOURCE_EXHAUSTED", StringComparison.OrdinalIgnoreCase))
             {
-                throw new AiReviewException($"{provider.DisplayName()} meldet Kontingent-/Limitfehler (HTTP {code}). Bereits bewertete Bilder sind gespeichert.");
+                throw new AiReviewException(
+                    $"{provider.DisplayName()} meldet Kontingent-/Limitfehler (HTTP {code}). Bereits bewertete Bilder sind gespeichert.",
+                    alreadyLogged: true);
             }
 
-            throw new AiReviewException($"{provider.DisplayName()} meldet HTTP {code}. Prüfe Modellnamen, API-Schlüssel und Kontingent.");
+            if (code == 404)
+            {
+                var detail = string.IsNullOrWhiteSpace(apiMessage) ? string.Empty : $" ({TruncateForMessage(apiMessage)})";
+                throw new AiReviewException(
+                    $"Das Gemini-Modell '{resolvedModel}' ist nicht mehr verfügbar (HTTP 404). Bitte wähle in den Einstellungen unter 'Modelle laden' ein aktuelles Modell.{detail}",
+                    alreadyLogged: true);
+            }
+
+            var extra = string.IsNullOrWhiteSpace(apiMessage) ? string.Empty : $" ({TruncateForMessage(apiMessage)})";
+            throw new AiReviewException(
+                $"{provider.DisplayName()} meldet HTTP {code}. Prüfe Modellnamen, API-Schlüssel und Kontingent.{extra}",
+                alreadyLogged: true);
         }
 
         return ParseVerdict(responseBody, provider);
+    }
+
+    private async Task<(HttpStatusCode StatusCode, string Body)> SendEvaluationRequestAsync(
+        string base64,
+        string model,
+        string baseUrl,
+        string? apiKey,
+        CancellationToken ct)
+    {
+        var endpoint = BuildCompletionEndpoint(baseUrl, model);
+        using var req = new HttpRequestMessage(HttpMethod.Post, endpoint);
+        AttachProviderHeaders(req, apiKey);
+        var bodyObj = BuildEvaluationRequestBody(base64);
+        req.Content = new StringContent(JsonSerializer.Serialize(bodyObj), Encoding.UTF8, "application/json");
+
+        using var response = await _http.SendAsync(req, ct);
+        var responseBody = await response.Content.ReadAsStringAsync(ct);
+        return (response.StatusCode, responseBody);
     }
 
     public async Task<IReadOnlyList<string>> FetchAvailableModelsAsync(
@@ -201,6 +250,65 @@ public sealed class PhotoReviewService : IDisposable
         const int maxLen = 600;
         return text.Length <= maxLen ? text : string.Concat(text.AsSpan(0, maxLen), " …");
     }
+
+    private static string TruncateForMessage(string text)
+    {
+        var singleLine = text.Replace("\r", " ").Replace("\n", " ").Trim();
+        const int maxLen = 220;
+        return singleLine.Length <= maxLen ? singleLine : string.Concat(singleLine.AsSpan(0, maxLen), " …");
+    }
+
+    internal static string? TryExtractGeminiErrorMessage(string responseBody)
+    {
+        if (string.IsNullOrWhiteSpace(responseBody))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(responseBody);
+            if (doc.RootElement.TryGetProperty("error", out var errorEl) &&
+                errorEl.ValueKind == JsonValueKind.Object &&
+                errorEl.TryGetProperty("message", out var msgEl) &&
+                msgEl.ValueKind == JsonValueKind.String)
+            {
+                return msgEl.GetString();
+            }
+        }
+        catch (JsonException)
+        {
+            // Non-JSON error bodies are handled via fallback checks.
+        }
+
+        return null;
+    }
+
+    internal static string? TryResolveFallbackModel(string requestedModel, string responseBody, AiProvider provider)
+    {
+        var searchText = TryExtractGeminiErrorMessage(responseBody) ?? responseBody;
+        if (!string.IsNullOrWhiteSpace(searchText))
+        {
+            foreach (Match match in SuggestedModelRegex().Matches(searchText))
+            {
+                var candidate = match.Groups[1].Value.Trim();
+                if (!string.IsNullOrWhiteSpace(candidate) &&
+                    !string.Equals(candidate, requestedModel, StringComparison.OrdinalIgnoreCase) &&
+                    !AiProviderMetadata.IsRetiredLegacyModel(candidate))
+                {
+                    return candidate;
+                }
+            }
+        }
+
+        var defaultModel = provider.DefaultModel();
+        return !string.Equals(requestedModel, defaultModel, StringComparison.OrdinalIgnoreCase)
+            ? defaultModel
+            : null;
+    }
+
+    [GeneratedRegex(@"models/(gemini-[a-zA-Z0-9._-]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SuggestedModelRegex();
 
     internal static string? ExtractGeminiCandidateText(string responseJson)
     {
@@ -318,7 +426,6 @@ public sealed class PhotoReviewService : IDisposable
             },
             ["generationConfig"] = new Dictionary<string, object>
             {
-                ["temperature"] = 0.2,
                 ["responseMimeType"] = "application/json",
                 ["responseSchema"] = schema
             }
@@ -341,7 +448,8 @@ public sealed class PhotoReviewService : IDisposable
                 }
 
                 var modelId = rawName["models/".Length..];
-                if (ExcludedModelKeywords.Any(kw => modelId.Contains(kw, StringComparison.OrdinalIgnoreCase)))
+                if (AiProviderMetadata.IsRetiredLegacyModel(modelId) ||
+                    ExcludedModelKeywords.Any(kw => modelId.Contains(kw, StringComparison.OrdinalIgnoreCase)))
                 {
                     continue;
                 }

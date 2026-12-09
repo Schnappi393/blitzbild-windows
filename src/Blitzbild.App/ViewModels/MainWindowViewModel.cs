@@ -1839,6 +1839,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var cts = new CancellationTokenSource();
         _aiReviewCts = cts;
 
+        var activeModel = model;
+
         // Pre-load cached verdicts for requested photos so already evaluated images count immediately.
         var pending = new List<PhotoItem>();
         foreach (var photo in requestedPhotos)
@@ -1848,7 +1850,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 continue;
             }
 
-            var cached = ReviewCacheStore.TryLoad(photo, provider, model);
+            var cached = ReviewCacheStore.TryLoad(photo, provider, activeModel);
             if (cached is not null)
             {
                 _aiVerdicts[photo.FileName] = cached;
@@ -1881,7 +1883,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 AiCurrentFile = photo.FileName;
                 OnPropertyChanged(nameof(StatusText));
 
-                var cached = ReviewCacheStore.TryLoad(photo, provider, model);
+                var cached = ReviewCacheStore.TryLoad(photo, provider, activeModel);
                 if (cached is not null)
                 {
                     _aiVerdicts[photo.FileName] = cached;
@@ -1895,17 +1897,31 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     var verdict = await _photoReviewService.EvaluatePhotoAsync(
                         photo,
                         provider,
-                        model,
+                        activeModel,
                         baseUrl,
                         apiKey,
-                        cts.Token);
+                        cts.Token,
+                        fallback =>
+                        {
+                            activeModel = fallback;
+                            try
+                            {
+                                var updated = _aiSettingsStore.Load();
+                                updated.SetModel(provider, fallback);
+                                _aiSettingsStore.Save(updated);
+                            }
+                            catch
+                            {
+                                // Ignore settings persistence errors on automatic model fallback.
+                            }
+                        });
 
                     if (_aiRunToken != token || cts.IsCancellationRequested)
                     {
                         return;
                     }
 
-                    ReviewCacheStore.Save(photo, provider, model, verdict);
+                    ReviewCacheStore.Save(photo, provider, activeModel, verdict);
                     _aiVerdicts[photo.FileName] = verdict;
                     AiProcessed++;
                     RebuildVisibleItems(preferredFileName: ActivePhoto?.FileName);
@@ -1938,7 +1954,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (_aiRunToken == token)
             {
                 IsAiReviewRunning = false;
-                NotifyError("Gemini", ex.Message, ex);
+                if (ex is AiReviewException { AlreadyLogged: true })
+                {
+                    RequestShowError?.Invoke(ex.Message);
+                }
+                else
+                {
+                    NotifyError("Gemini", ex.Message, ex);
+                }
             }
         }
     }

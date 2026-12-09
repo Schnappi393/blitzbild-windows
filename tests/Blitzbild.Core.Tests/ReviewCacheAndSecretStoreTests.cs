@@ -15,14 +15,14 @@ public sealed class ReviewCacheAndSecretStoreTests
             var item = new PhotoItem("/tmp/a.jpg", "a.jpg", "a", mtime, 2048);
             var verdict = new PhotoVerdict(80, 75, 85, 70, "Starker Ausdruck. Gute Tiefenstaffelung.");
 
-            ReviewCacheStore.Save(item, AiProvider.Gemini, "gemini-2.5-flash", verdict, cacheDir);
+            ReviewCacheStore.Save(item, AiProvider.Gemini, "gemini-3.5-flash-lite", verdict, cacheDir);
 
-            var hit = ReviewCacheStore.TryLoad(item, AiProvider.Gemini, "gemini-2.5-flash", cacheDir);
+            var hit = ReviewCacheStore.TryLoad(item, AiProvider.Gemini, "gemini-3.5-flash-lite", cacheDir);
             Assert.NotNull(hit);
             Assert.Equal(verdict.Reason, hit!.Reason);
 
-            Assert.Null(ReviewCacheStore.TryLoad(item, AiProvider.Gemini, "gemini-2.5-pro", cacheDir));
-            Assert.Null(ReviewCacheStore.TryLoad(item with { FileSize = 4096 }, AiProvider.Gemini, "gemini-2.5-flash", cacheDir));
+            Assert.Null(ReviewCacheStore.TryLoad(item, AiProvider.Gemini, "gemini-3.8-flash", cacheDir));
+            Assert.Null(ReviewCacheStore.TryLoad(item with { FileSize = 4096 }, AiProvider.Gemini, "gemini-3.5-flash-lite", cacheDir));
         }
         finally
         {
@@ -55,6 +55,40 @@ public sealed class ReviewCacheAndSecretStoreTests
             if (dir is not null && Directory.Exists(dir))
             {
                 Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void AiSettingsStoreMigratesRetiredLegacyGeminiModelOnLoad()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "blitzbild-aisettings-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var settingsPath = Path.Combine(tempDir, "ai-settings.json");
+            File.WriteAllText(settingsPath, """
+                {
+                  "Models": {
+                    "Gemini": "gemini-2.5-flash"
+                  }
+                }
+                """);
+
+            var store = new AiSettingsStore(settingsPath);
+            var loaded = store.Load();
+
+            Assert.Equal("gemini-3.5-flash-lite", loaded.GetModel(AiProvider.Gemini));
+
+            var persistedJson = File.ReadAllText(settingsPath);
+            Assert.Contains("gemini-3.5-flash-lite", persistedJson, StringComparison.Ordinal);
+            Assert.DoesNotContain("gemini-2.5-flash", persistedJson, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
             }
         }
     }
