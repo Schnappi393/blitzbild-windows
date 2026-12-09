@@ -3,7 +3,7 @@
 Windows-Port der schnellen Kontaktbogen-App [`cmagnussen/blitzbild-app`](https://github.com/cmagnussen/blitzbild-app), umgesetzt mit **.NET 10 LTS**, **Avalonia UI 11**, **FluentAvalonia** (Windows-11-Fluent-Design mit **dynamischen Windows-Akzentfarben**, **Dark/Light/System-Modus**), **SkiaSharp**, **Magick.NET** und direkter Cross-Compilation von Linux auf `win-x64`.
 
 ## Features
-- **Verzögerungsfreier Kontaktbogen:** Virtualisiertes Kachelraster, byte-budgetierter L1 RAM-Cache, priorisiertes Asynchron-Preloading (`+1/+2/-1/+3/-2`) und L2 Disk-Thumbnail-Cache.
+- **Verzögerungsfreier Kontaktbogen & Multi-Ordner-Seitenleiste:** Virtualisiertes Kachelraster, byte-budgetierter L1 RAM-Cache, priorisiertes Asynchron-Preloading (`+1/+2/-1/+3/-2`), L2 Disk-Thumbnail-Cache sowie Öffnen und Wechseln mehrerer Bildordner über die Seitenleiste (`Strg+B`, Mehrfachauswahl per `Strg+O` oder Drag & Drop aus dem Explorer).
 - **Unterstützte Bildformate:** JPEG, PNG, WebP, TIFF, BMP, GIF, **HEIC / HEIF / AVIF** (`Magick.NET`) sowie schnelle Embedded-JPEG-Vorschauen für **Kamera-RAWs** (`.dng`, `.cr2`, `.cr3`, `.nef`, `.nrw`, `.arw`, `.raf`, `.orf`, `.rw2`, `.pef`, `.srw`).
 - **Dynamische Windows-11-Farben & Dark Mode:** Übernimmt live die Windows-11-Akzentfarbe dezent für Oberfläche, Karten und Steuerelemente (jederzeit in den Einstellungen umschaltbar; Fotohintergrund bleibt 100 % farbneutral); per `Strg+Umschalt+T` zwischen **Dunkel**, **Hell** und **System** wechselbar.
 - **Fotobuch-Kuration & Mehr-Buch-Verwaltung:** Gelber Bildcursor, Auswahl (`X`, `P`), Best Shot (`B` + Split-Vergleich `V`), mehrere Bücher pro Ordner (`J`), Drag-&-Drop-Reihenfolge, nicht-destruktives Aussortieren (`H`/`Z`), optionaler System-Papierkorb (`Entf` mit Bestätigung), atomarer Export inkl. `Auswahl.tsv` (`E`, öffnen mit `F`), Command Palette (`Strg+K` / `?`).
@@ -13,7 +13,7 @@ Windows-Port der schnellen Kontaktbogen-App [`cmagnussen/blitzbild-app`](https:/
 ## Wichtigste Tastenkürzel
 | Taste | Aktion |
 | --- | --- |
-| `Strg+O` | Bildordner öffnen |
+| `Strg+O` / `Strg+B` | Bildordner öffnen (Mehrfachauswahl) / Seitenleiste ein-/ausblenden |
 | `←` `→` `↑` `↓` | Navigation im Kontaktbogen / Detail |
 | `Leertaste` / `Esc` | Großansicht öffnen / schließen |
 | `X` / `P` | Auswählen / Auswählen & weiter |

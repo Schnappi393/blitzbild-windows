@@ -16,6 +16,8 @@ public sealed class AppPreferences
     public const double DefaultTileWidth = 205.0;
 
     public string? LastImageFolder { get; set; }
+    public List<string> OpenFolders { get; set; } = [];
+    public bool IsSidebarOpen { get; set; } = true;
     public double TileWidth { get; set; } = DefaultTileWidth;
     public AppThemeMode ThemeMode { get; set; } = AppThemeMode.Dark;
     public bool UseDynamicWindowsColors { get; set; } = true;
@@ -37,6 +39,49 @@ public sealed class AppPreferences
         {
             ThemeMode = AppThemeMode.Dark;
         }
+
+        OpenFolders = NormalizeFolderList(OpenFolders);
+    }
+
+    public static string NormalizeFolderPath(string? rawPath)
+    {
+        if (string.IsNullOrWhiteSpace(rawPath))
+        {
+            return string.Empty;
+        }
+
+        var trimmed = rawPath.Trim();
+        var root = Path.GetPathRoot(trimmed);
+        if (!string.IsNullOrEmpty(root) &&
+            string.Equals(
+                trimmed.TrimEnd('/', '\\'),
+                root.TrimEnd('/', '\\'),
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return root;
+        }
+
+        return trimmed.TrimEnd('/', '\\');
+    }
+
+    private static List<string> NormalizeFolderList(IEnumerable<string>? paths)
+    {
+        var list = new List<string>();
+        if (paths is null)
+        {
+            return list;
+        }
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var raw in paths)
+        {
+            var normalized = NormalizeFolderPath(raw);
+            if (!string.IsNullOrEmpty(normalized) && seen.Add(normalized))
+            {
+                list.Add(normalized);
+            }
+        }
+        return list;
     }
 }
 

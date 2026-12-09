@@ -28,14 +28,22 @@
             BorderThickness="0,0,0,1"
             Padding="14,8">
       <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-        <!-- Left: Open Folder + All/Selection Switch + Active Book -->
+        <!-- Left: Sidebar Toggle + Open Folder + All/Selection Switch + Active Book -->
         <StackPanel Grid.Column="0"
                     Orientation="Horizontal"
                     Spacing="8"
                     VerticalAlignment="Center">
           <Button Classes="win11-tool"
+                  Classes.active="{Binding IsSidebarOpen}"
+                  Padding="8,5"
+                  Command="{Binding ToggleSidebarCommand}"
+                  ToolTip.Tip="{Binding SidebarToggleTooltip}">
+            <ic:SymbolIcon Symbol="PanelLeft" FontSize="15" />
+          </Button>
+
+          <Button Classes="win11-tool"
                   Command="{Binding OpenFolderDialogCommand}"
-                  ToolTip.Tip="Bildordner öffnen (Strg+O)">
+                  ToolTip.Tip="Bildordner öffnen (Strg+O · Mehrfachauswahl)">
             <StackPanel Orientation="Horizontal" Spacing="7">
               <ic:SymbolIcon Symbol="FolderOpen" FontSize="15" />
               <TextBlock Text="Ordner öffnen" VerticalAlignment="Center" />
@@ -406,9 +414,137 @@
       </ui:InfoBar.Content>
     </ui:InfoBar>
 
-    <!-- Row 3: Main Workspace Area -->
-    <Grid Grid.Row="3">
-      <!-- Layer 0: Virtualized Contact Sheet Grid -->
+    <!-- Row 3: Multi-Folder Sidebar + Main Workspace Area -->
+    <Grid Grid.Row="3" ColumnDefinitions="Auto,*">
+      <!-- Column 0: Multi-Folder Sidebar -->
+      <Border x:Name="FolderSidebar"
+              Grid.Column="0"
+              Width="248"
+              IsVisible="{Binding ShowSidebar}"
+              Background="{DynamicResource AppChromeBrush}"
+              BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+              BorderThickness="0,0,1,0"
+              DragDrop.AllowDrop="True">
+        <Grid RowDefinitions="Auto,*">
+          <!-- Sidebar Header -->
+          <Grid Grid.Row="0"
+                ColumnDefinitions="*,Auto"
+                Margin="12,10,8,6">
+            <TextBlock Grid.Column="0"
+                       Text="Ordner"
+                       FontSize="12"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource AppMutedTextBrush}"
+                       VerticalAlignment="Center" />
+            <Button Grid.Column="1"
+                    Classes="win11-subtle"
+                    Padding="6,4"
+                    Command="{Binding OpenFolderDialogCommand}"
+                    ToolTip.Tip="Ordner zur Seitenleiste hinzufügen (Strg+O)">
+              <ic:SymbolIcon Symbol="FolderAdd" FontSize="15" />
+            </Button>
+          </Grid>
+
+          <!-- Empty Sidebar Hint -->
+          <TextBlock Grid.Row="1"
+                     IsVisible="{Binding !HasSidebarFolders}"
+                     Text="Klicke auf + oder ziehe einen oder mehrere Bildordner hierher."
+                     FontSize="12"
+                     Foreground="{DynamicResource AppMutedTextBrush}"
+                     TextWrapping="Wrap"
+                     Margin="14,8"
+                     VerticalAlignment="Top" />
+
+          <!-- Folder List -->
+          <ScrollViewer Grid.Row="1"
+                        IsVisible="{Binding HasSidebarFolders}"
+                        HorizontalScrollBarVisibility="Disabled"
+                        VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding SidebarFolders}"
+                          Margin="8,2,8,10">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:SidebarFolderItem">
+                  <Border Margin="0,2"
+                          CornerRadius="6"
+                          Background="Transparent"
+                          ToolTip.Tip="{Binding FullPath}">
+                    <Border.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem Header="Im Explorer öffnen" Click="SidebarOpenExplorer_Click" />
+                        <MenuItem Header="Aus Seitenleiste entfernen" Click="SidebarRemove_Click" />
+                      </ContextMenu>
+                    </Border.ContextMenu>
+                    <Button Classes="win11-tool"
+                            Classes.active="{Binding IsActive}"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Stretch"
+                            Padding="8,7"
+                            Background="Transparent"
+                            BorderThickness="1"
+                            BorderBrush="Transparent"
+                            Click="SidebarFolder_Click">
+                      <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+                        <Border Grid.Column="0"
+                                Width="3"
+                                Height="22"
+                                CornerRadius="2"
+                                Background="{DynamicResource AppAccentBrush}"
+                                IsVisible="{Binding IsActive}"
+                                VerticalAlignment="Center" />
+
+                        <Panel Grid.Column="1" VerticalAlignment="Center">
+                          <ic:SymbolIcon Symbol="FolderOpen"
+                                         FontSize="16"
+                                         Foreground="{DynamicResource AppAccentBrush}"
+                                         IsVisible="{Binding IsActive}" />
+                          <ic:SymbolIcon Symbol="Folder"
+                                         FontSize="16"
+                                         Foreground="{DynamicResource AppMutedTextBrush}"
+                                         IsVisible="{Binding !IsActive}" />
+                        </Panel>
+
+                        <StackPanel Grid.Column="2" Spacing="1" VerticalAlignment="Center">
+                          <Panel>
+                            <TextBlock Text="{Binding DisplayName}"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis"
+                                       MaxLines="1"
+                                       IsVisible="{Binding IsActive}" />
+                            <TextBlock Text="{Binding DisplayName}"
+                                       FontSize="12"
+                                       TextTrimming="CharacterEllipsis"
+                                       MaxLines="1"
+                                       IsVisible="{Binding !IsActive}" />
+                          </Panel>
+                          <TextBlock Text="{Binding MetaText}"
+                                     FontSize="11"
+                                     Foreground="{DynamicResource AppMutedTextBrush}"
+                                     TextTrimming="CharacterEllipsis"
+                                     MaxLines="1" />
+                        </StackPanel>
+
+                        <Button Grid.Column="3"
+                                Classes="win11-subtle"
+                                Padding="4"
+                                VerticalAlignment="Center"
+                                Click="SidebarRemove_Click"
+                                ToolTip.Tip="Aus Seitenleiste entfernen">
+                          <ic:SymbolIcon Symbol="Dismiss" FontSize="11" />
+                        </Button>
+                      </Grid>
+                    </Button>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+      </Border>
+
+      <!-- Column 1: Workspace Host -->
+      <Grid Grid.Column="1">
+        <!-- Layer 0: Virtualized Contact Sheet Grid -->
       <ScrollViewer x:Name="GridScrollViewer"
                     IsVisible="{Binding HasFolder}"
                     HorizontalScrollBarVisibility="Disabled"
@@ -812,6 +948,7 @@
             </StackPanel>
           </Grid>
         </Border>
+      </Grid>
       </Grid>
     </Grid>
 

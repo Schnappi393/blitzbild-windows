@@ -15,13 +15,26 @@ public sealed class ThemeAndPreferencesTests
             var initial = PreferencesStore.Load(path);
             Assert.Equal(AppThemeMode.Dark, initial.ThemeMode);
             Assert.True(initial.UseDynamicWindowsColors);
+            Assert.True(initial.IsSidebarOpen);
+            Assert.Empty(initial.OpenFolders);
 
             initial.ThemeMode = AppThemeMode.Light;
             initial.UseDynamicWindowsColors = false;
+            initial.IsSidebarOpen = false;
+            initial.OpenFolders =
+            [
+                "C:\\Fotos\\Urlaub/",
+                "C:\\Fotos\\Urlaub",
+                "  ",
+                "D:\\Hochzeit\\"
+            ];
             PreferencesStore.Save(initial, path);
             var reloadedLight = PreferencesStore.Load(path);
             Assert.Equal(AppThemeMode.Light, reloadedLight.ThemeMode);
             Assert.False(reloadedLight.UseDynamicWindowsColors);
+            Assert.False(reloadedLight.IsSidebarOpen);
+            Assert.Equal(2, reloadedLight.OpenFolders.Count);
+            Assert.Equal("D:\\Hochzeit", reloadedLight.OpenFolders[1]);
 
             initial.ThemeMode = AppThemeMode.System;
             initial.UseDynamicWindowsColors = true;
@@ -45,6 +58,9 @@ public sealed class ThemeAndPreferencesTests
 
         var geminiMatches = SheetCommandCatalog.Filter("Gemini", _ => true);
         Assert.Contains(geminiMatches, m => m.Command.Id == SheetCommandId.GeminiMode);
+
+        var sidebarMatches = SheetCommandCatalog.Filter("Seitenleiste", _ => true);
+        Assert.Contains(sidebarMatches, m => m.Command.Id == SheetCommandId.ToggleSidebar);
 
         Assert.DoesNotContain(SheetCommandCatalog.All, c =>
             c.Title.Contains("OpenAI", StringComparison.OrdinalIgnoreCase) ||

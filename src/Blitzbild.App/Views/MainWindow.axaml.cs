@@ -46,6 +46,8 @@ public partial class MainWindow : Window
         PhotoRepeater.AddHandler(DragDrop.DragOverEvent, Tile_DragOver);
         PhotoRepeater.AddHandler(DragDrop.DragLeaveEvent, Tile_DragLeave);
         PhotoRepeater.AddHandler(DragDrop.DropEvent, Tile_Drop);
+        FolderSidebar.AddHandler(DragDrop.DragOverEvent, Sidebar_DragOver);
+        FolderSidebar.AddHandler(DragDrop.DropEvent, Sidebar_Drop);
 
         Opened += OnWindowOpened;
         DataContextChanged += OnDataContextChanged;
@@ -160,16 +162,20 @@ public partial class MainWindow : Window
 
         var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            Title = "Bildordner öffnen",
-            AllowMultiple = false,
+            Title = "Bildordner öffnen (Mehrfachauswahl möglich)",
+            AllowMultiple = true,
             SuggestedStartLocation = suggestedStart
         });
 
-        var selected = folders.FirstOrDefault();
-        var path = selected?.TryGetLocalPath();
-        if (!string.IsNullOrEmpty(path))
+        var paths = folders
+            .Select(f => f.TryGetLocalPath())
+            .Where(p => !string.IsNullOrWhiteSpace(p))
+            .Cast<string>()
+            .ToList();
+
+        if (paths.Count > 0)
         {
-            await vm.OpenFolderAsync(path);
+            await vm.OpenFoldersAsync(paths);
             Focus();
         }
     }
@@ -628,6 +634,11 @@ public partial class MainWindow : Window
                     e.Handled = true;
                 }
             }
+            else if (e.Key == Key.B)
+            {
+                vm.ToggleSidebar();
+                e.Handled = true;
+            }
             else if (e.Key == Key.OemComma)
             {
                 e.Handled = true;
@@ -732,6 +743,81 @@ public partial class MainWindow : Window
             vm.ExecuteCommand(cmd);
             e.Handled = true;
         }
+    }
+
+    private async void SidebarFolder_Click(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel is { } vm && sender is StyledElement { DataContext: SidebarFolderItem item })
+        {
+            await vm.SelectSidebarFolderAsync(item);
+            Focus();
+        }
+    }
+
+    private async void SidebarRemove_Click(object? sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (ViewModel is { } vm && sender is StyledElement { DataContext: SidebarFolderItem item })
+        {
+            await vm.RemoveSidebarFolderAsync(item);
+            Focus();
+        }
+    }
+
+    private void SidebarOpenExplorer_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is StyledElement { DataContext: SidebarFolderItem item })
+        {
+            OpenSystemFolder(item.FullPath);
+        }
+    }
+
+    private static void Sidebar_DragOver(object? sender, DragEventArgs e)
+    {
+        var dirs = ExtractDroppedDirectories(e);
+        e.DragEffects = dirs.Count > 0 ? DragDropEffects.Copy : DragDropEffects.None;
+        if (dirs.Count > 0)
+        {
+            e.Handled = true;
+        }
+    }
+
+    private async void Sidebar_Drop(object? sender, DragEventArgs e)
+    {
+        if (ViewModel is not { } vm)
+        {
+            return;
+        }
+
+        var dirs = ExtractDroppedDirectories(e);
+        if (dirs.Count > 0)
+        {
+            e.Handled = true;
+            await vm.OpenFoldersAsync(dirs);
+            Focus();
+        }
+    }
+
+    private static IReadOnlyList<string> ExtractDroppedDirectories(DragEventArgs e)
+    {
+#pragma warning disable CS0618
+        var items = e.Data.GetFiles();
+#pragma warning restore CS0618
+        if (items is null)
+        {
+            return [];
+        }
+
+        var dirs = new List<string>();
+        foreach (var item in items)
+        {
+            var path = item.TryGetLocalPath();
+            if (!string.IsNullOrWhiteSpace(path) && Directory.Exists(path))
+            {
+                dirs.Add(path);
+            }
+        }
+        return dirs;
     }
 
     private void Tile_PointerEntered(object? sender, PointerEventArgs e)

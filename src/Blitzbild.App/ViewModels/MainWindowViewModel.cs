@@ -60,6 +60,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _tileWidth = _preferences.TileWidth;
         _themeMode = _preferences.ThemeMode;
         _useDynamicWindowsColors = _preferences.UseDynamicWindowsColors;
+        _isSidebarOpen = _preferences.IsSidebarOpen;
+        RestoreSidebarFoldersFromPreferences();
 
         IUpdateService updateService = App.LaunchOptions.SimulateUpdate
             ? new SimulatedUpdateService()
@@ -83,6 +85,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public Func<BookDefinition, IReadOnlyList<PhotoItem>, AiProvider, Task<VariantComparisonResult?>>? PromptVariantComparisonAsync { get; set; }
 
     public ObservableCollection<PhotoTileViewModel> Items { get; } = [];
+    public ObservableCollection<SidebarFolderItem> SidebarFolders { get; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFolder))]
@@ -136,10 +139,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(ActiveDetailRotation))]
     [NotifyPropertyChangedFor(nameof(DetailMaxPixels))]
     [NotifyPropertyChangedFor(nameof(IsGridVisible))]
+    [NotifyPropertyChangedFor(nameof(ShowSidebar))]
     [NotifyPropertyChangedFor(nameof(StatusText))]
     [NotifyPropertyChangedFor(nameof(CanStepPrev))]
     [NotifyPropertyChangedFor(nameof(CanStepNext))]
     private bool _isDetailOpen;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSidebar))]
+    [NotifyPropertyChangedFor(nameof(SidebarToggleTooltip))]
+    private bool _isSidebarOpen = true;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ZoomDisplay))]
@@ -300,6 +309,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public string ThemeTooltip => $"Designmodus: {ThemeButtonLabel} · Klicken oder Strg+Umschalt+T zum Wechseln";
 
     public bool HasFolder => !string.IsNullOrEmpty(CurrentFolderPath);
+    public bool ShowSidebar => IsSidebarOpen && !IsDetailOpen;
+    public bool HasSidebarFolders => SidebarFolders.Count > 0;
+    public string SidebarToggleTooltip => IsSidebarOpen ? "Seitenleiste ausblenden (Strg+B)" : "Seitenleiste einblenden (Strg+B)";
     public bool ShowEmptyStateOverlay => HasFolder && !IsLoadingFolder && DisplayedCount == 0;
     public bool IsGridVisible => HasFolder && !ShowEmptyStateOverlay && !IsDetailOpen;
     public bool HasActivePhoto => ActivePhoto is not null;
@@ -555,6 +567,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             case SheetCommandId.OpenFolder:
                 OpenFolderDialogCommand.Execute(null);
                 break;
+            case SheetCommandId.ToggleSidebar:
+                ToggleSidebar();
+                break;
             case SheetCommandId.OpenSettings:
                 OpenSettings();
                 break;
@@ -671,6 +686,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [RelayCommand]
     public void OpenSettings() => RequestOpenSettings?.Invoke(AiProvider.Gemini);
+
+    [RelayCommand]
+    public void ToggleSidebar()
+    {
+        IsSidebarOpen = !IsSidebarOpen;
+        _preferences.IsSidebarOpen = IsSidebarOpen;
+        SchedulePreferencesSave();
+    }
 
     [RelayCommand]
     public void CycleTheme()
@@ -1562,8 +1585,128 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         CursorPinnedByKeyboard?.Invoke(next);
     }
 
+    public async Task OpenFoldersAsync(IEnumerable<string> folderPaths)
+    {
+        string? firstValid = null;
+        string? firstNewlyAdded = null;
+
+        foreach (var raw in folderPaths)
+        {
+            var normalized = AppPreferences.NormalizeFolderPath(raw);
+            if (string.IsNullOrEmpty(normalized) || !Directory.Exists(normalized))
+            {
+                continue;
+            }
+
+            firstValid ??= normalized;
+            var existed = SidebarFolders.Any(f => string.Equals(f.FullPath, normalized, StringComparison.OrdinalIgnoreCase));
+            EnsureSidebarFolder(normalized);
+            if (!existed && firstNewlyAdded is null)
+            {
+                firstNewlyAdded = normalized;
+            }
+        }
+
+        var target = firstNewlyAdded ?? firstValid;
+        if (target is null)
+        {
+            return;
+        }
+
+        SyncOpenFoldersPreference();
+        SchedulePreferencesSave();
+        await OpenFolderAsync(target);
+    }
+
+    public async Task SelectSidebarFolderAsync(SidebarFolderItem item)
+    {
+        if (string.Equals(CurrentFolderPath, item.FullPath, StringComparison.OrdinalIgnoreCase) && FolderError is null)
+        {
+            return;
+        }
+
+        await OpenFolderAsync(item.FullPath);
+    }
+
+    public async Task RemoveSidebarFolderAsync(SidebarFolderItem item)
+    {
+        var idx = SidebarFolders.IndexOf(item);
+        if (idx < 0)
+        {
+            return;
+        }
+
+        var wasActive = string.Equals(CurrentFolderPath, item.FullPath, StringComparison.OrdinalIgnoreCase);
+        SidebarFolders.RemoveAt(idx);
+        OnPropertyChanged(nameof(HasSidebarFolders));
+        SyncOpenFoldersPreference();
+
+        if (wasActive)
+        {
+            if (SidebarFolders.Count > 0)
+            {
+                var nextIdx = Math.Clamp(idx, 0, SidebarFolders.Count - 1);
+                await OpenFolderAsync(SidebarFolders[nextIdx].FullPath);
+                return;
+            }
+
+            CloseCurrentFolder();
+        }
+        else
+        {
+            SchedulePreferencesSave();
+        }
+    }
+
+    private void CloseCurrentFolder()
+    {
+        _scanCts?.Cancel();
+        _scanCts?.Dispose();
+        _scanCts = null;
+
+        StopAnalysis();
+        _aiVerdicts.Clear();
+        _markedVariantFileNames.Clear();
+        _rotations.Clear();
+        _bitmapService.Clear();
+        _session = null;
+
+        IsDetailOpen = false;
+        IsComparingWithBest = false;
+        Zoom = 1.0;
+        ShowSelectionOnly = false;
+        UseBookOrder = true;
+        IsOnlineAiMode = false;
+        SortByRank = false;
+        FolderError = null;
+        CurrentFolderPath = null;
+        Items.Clear();
+        DisplayedCount = 0;
+        VisibleCount = 0;
+        PickCount = 0;
+        RejectedCount = 0;
+        MarkedVariantCount = 0;
+        BestShotPhoto = null;
+        LastExportFolder = null;
+        ActiveBookName = string.Empty;
+        ActiveBookGoal = string.Empty;
+        CursorIndex = -1;
+        IsLoadingFolder = false;
+
+        _preferences.LastImageFolder = null;
+        SyncOpenFoldersPreference();
+        SchedulePreferencesSave();
+
+        OnPropertyChanged(nameof(StatusText));
+        OnPropertyChanged(nameof(IsGridVisible));
+    }
+
     public async Task OpenFolderAsync(string folderPath)
     {
+        folderPath = AppPreferences.NormalizeFolderPath(folderPath);
+        EnsureSidebarFolder(folderPath, activate: true);
+        SyncOpenFoldersPreference();
+
         _scanCts?.Cancel();
         _scanCts?.Dispose();
         var cts = new CancellationTokenSource();
@@ -2010,6 +2153,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasActiveAiVerdict));
         OnPropertyChanged(nameof(ShowZoomHintInDetail));
 
+        if (!string.IsNullOrEmpty(CurrentFolderPath) &&
+            FindSidebarFolder(CurrentFolderPath) is { } sidebarItem)
+        {
+            sidebarItem.PhotoCount = VisibleCount;
+            sidebarItem.PickCount = PickCount;
+        }
+
         if (IsComparingWithBest && !CanCompareWithBest)
         {
             IsComparingWithBest = false;
@@ -2077,6 +2227,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var snapshot = new AppPreferences
         {
             LastImageFolder = _preferences.LastImageFolder,
+            OpenFolders = [.. _preferences.OpenFolders],
+            IsSidebarOpen = _preferences.IsSidebarOpen,
             TileWidth = _preferences.TileWidth,
             ThemeMode = _preferences.ThemeMode,
             UseDynamicWindowsColors = _preferences.UseDynamicWindowsColors,
@@ -2096,6 +2248,58 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 // Ignore cancelled or transient preference save failures.
             }
         }, cts.Token);
+    }
+
+    private void RestoreSidebarFoldersFromPreferences()
+    {
+        foreach (var path in _preferences.OpenFolders)
+        {
+            if (Directory.Exists(path))
+            {
+                EnsureSidebarFolder(path);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(_preferences.LastImageFolder) && Directory.Exists(_preferences.LastImageFolder))
+        {
+            EnsureSidebarFolder(_preferences.LastImageFolder);
+        }
+
+        SyncOpenFoldersPreference();
+    }
+
+    private SidebarFolderItem? FindSidebarFolder(string fullPath)
+    {
+        var normalized = AppPreferences.NormalizeFolderPath(fullPath);
+        return SidebarFolders.FirstOrDefault(
+            f => string.Equals(f.FullPath, normalized, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private SidebarFolderItem EnsureSidebarFolder(string fullPath, bool activate = false)
+    {
+        var normalized = AppPreferences.NormalizeFolderPath(fullPath);
+        var existing = FindSidebarFolder(normalized);
+        if (existing is null)
+        {
+            existing = new SidebarFolderItem(normalized);
+            SidebarFolders.Add(existing);
+            OnPropertyChanged(nameof(HasSidebarFolders));
+        }
+
+        if (activate)
+        {
+            foreach (var entry in SidebarFolders)
+            {
+                entry.IsActive = ReferenceEquals(entry, existing);
+            }
+        }
+
+        return existing;
+    }
+
+    private void SyncOpenFoldersPreference()
+    {
+        _preferences.OpenFolders = SidebarFolders.Select(f => f.FullPath).ToList();
     }
 
     private async Task CheckForUpdatesFromCommandAsync()

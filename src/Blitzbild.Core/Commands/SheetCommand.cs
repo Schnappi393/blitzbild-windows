@@ -35,6 +35,7 @@ public enum SheetCommandId
     Export,
     OpenExportFolder,
     OpenFolder,
+    ToggleSidebar,
     OpenSettings,
     CycleTheme,
     CheckForUpdates
@@ -87,6 +88,7 @@ public static class SheetCommandCatalog
         new(SheetCommandId.Export, "E", "Auswahl in neuen Ordner exportieren", "Kopieren TSV"),
         new(SheetCommandId.OpenExportFolder, "F", "Auswahlordner im Explorer öffnen", "Export Ordner"),
         new(SheetCommandId.OpenFolder, "Strg+O", "Bildordner öffnen", "Ordner laden"),
+        new(SheetCommandId.ToggleSidebar, "Strg+B", "Ordner-Seitenleiste ein- / ausblenden", "Sidebar Seitenleiste Ordner Navigation Liste"),
         new(SheetCommandId.OpenSettings, "Strg+,", "Einstellungen öffnen", "API Schlüssel Modelle Provider"),
         new(SheetCommandId.CycleTheme, "Strg+Shift+T", "Designmodus wechseln (Dunkel / Hell / System)", "Dark Mode Light Hell Dunkel Theme Aussehen"),
         new(SheetCommandId.CheckForUpdates, "", "Nach Updates suchen", "Update Aktualisieren Version GitHub")
