@@ -4,6 +4,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Blitzbild.Core.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Blitzbild.Core\Blitzbild.Core.csproj" />
     <ProjectReference Include="..\Blitzbild.Imaging\Blitzbild.Imaging.csproj" />
   </ItemGroup>

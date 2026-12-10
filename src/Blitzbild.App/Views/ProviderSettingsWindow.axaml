@@ -3,8 +3,8 @@
         xmlns:ic="using:FluentIcons.Avalonia"
         x:Class="Blitzbild.App.Views.ProviderSettingsWindow"
         Title="Einstellungen"
-        Width="540"
-        MaxHeight="700"
+        Width="590"
+        MaxHeight="740"
         SizeToContent="Height"
         CanResize="False"
         ShowInTaskbar="False"
@@ -18,111 +18,349 @@
         <TextBlock Text="Einstellungen" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" />
       </StackPanel>
 
-      <!-- Card 1: Google Gemini -->
+      <!-- Card 1: KI-Anbieter (Cloud & Lokal) -->
       <StackPanel Spacing="6">
-        <TextBlock Text="Bildbewertung · Google Gemini" FontSize="12" FontWeight="SemiBold" />
+        <TextBlock Text="Bildbewertung · KI-Anbieter (Lokal &amp; Cloud)" FontSize="12" FontWeight="SemiBold" />
         <Border CornerRadius="8"
                 Padding="14,12"
                 Background="{DynamicResource AppCardBrush}"
                 BorderBrush="{DynamicResource AppSubtleBorderBrush}"
                 BorderThickness="1">
           <StackPanel Spacing="12">
-            <StackPanel Spacing="4">
-              <TextBlock Text="Gemini-Modell" FontSize="12" FontWeight="SemiBold" />
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                <ComboBox x:Name="GeminiModelCombo"
-                          Grid.Column="0"
-                          IsEditable="True"
-                          HorizontalAlignment="Stretch"
-                          CornerRadius="6" />
-                <Button x:Name="FetchModelsButton"
+            <Border CornerRadius="6"
+                    Padding="3"
+                    Background="{DynamicResource AppSurfaceBrush}"
+                    BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+                    BorderThickness="1">
+              <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="4">
+                <Button x:Name="BtnProviderGemini"
+                        Grid.Column="0"
+                        Classes="win11-tool"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Center"
+                        Content="Gemini (Cloud)"
+                        Tag="Gemini"
+                        Click="ProviderTab_Click" />
+                <Button x:Name="BtnProviderOllama"
                         Grid.Column="1"
                         Classes="win11-tool"
-                        Click="FetchGeminiModels_Click"
-                        ToolTip.Tip="Verfügbare Gemini-Modelle über deinen API-Schlüssel abrufen">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <ic:SymbolIcon Symbol="ArrowSync" FontSize="14" />
-                    <TextBlock Text="Modelle laden" VerticalAlignment="Center" />
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Center"
+                        Content="Ollama (PC)"
+                        Tag="Ollama"
+                        Click="ProviderTab_Click" />
+                <Button x:Name="BtnProviderLmStudio"
+                        Grid.Column="2"
+                        Classes="win11-tool"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Center"
+                        Content="LM Studio (PC)"
+                        Tag="LmStudio"
+                        Click="ProviderTab_Click" />
+                <Button x:Name="BtnProviderOnnx"
+                        Grid.Column="3"
+                        Classes="win11-tool"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Center"
+                        Content="ONNX (Laptop)"
+                        Tag="Onnx"
+                        Click="ProviderTab_Click" />
+              </Grid>
+            </Border>
+
+            <!-- Panel: Google Gemini -->
+            <StackPanel x:Name="GeminiPanel" Spacing="12">
+              <StackPanel Spacing="4">
+                <TextBlock Text="Gemini-Modell" FontSize="12" FontWeight="SemiBold" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <ComboBox x:Name="GeminiModelCombo"
+                            Grid.Column="0"
+                            IsEditable="True"
+                            HorizontalAlignment="Stretch"
+                            CornerRadius="6" />
+                  <Button x:Name="FetchModelsButton"
+                          Grid.Column="1"
+                          Classes="win11-tool"
+                          Click="FetchGeminiModels_Click"
+                          ToolTip.Tip="Verfügbare Gemini-Modelle über deinen API-Schlüssel abrufen">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <ic:SymbolIcon Symbol="ArrowSync" FontSize="14" />
+                      <TextBlock Text="Modelle laden" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </Grid>
+              </StackPanel>
+
+              <StackPanel Spacing="4">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Grid.Column="0" Text="Gemini API-Schlüssel" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                  <Button x:Name="DeleteKeyButton"
+                          Grid.Column="1"
+                          Classes="win11-subtle"
+                          Padding="8,3"
+                          Content="Schlüssel entfernen"
+                          IsVisible="False"
+                          Click="DeleteKey_Click" />
+                </Grid>
+                <TextBox x:Name="SecretBox"
+                         PasswordChar="•"
+                         Watermark="AIza… (Google AI Studio API-Schlüssel)"
+                         CornerRadius="6" />
+                <TextBlock Text="Dein Schlüssel wird lokal verschlüsselt (Windows DPAPI) gespeichert und direkt per x-goog-api-key an Google gesendet."
+                           FontSize="11"
+                           Foreground="{DynamicResource AppMutedTextBrush}"
+                           TextWrapping="Wrap" />
+              </StackPanel>
+
+              <Expander x:Name="ApiKeyGuideExpander"
+                        HorizontalAlignment="Stretch"
+                        CornerRadius="6"
+                        Padding="10,8"
+                        Background="{DynamicResource AppSurfaceBrush}"
+                        BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+                        BorderThickness="1">
+                <Expander.Header>
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ic:SymbolIcon Symbol="Key"
+                                   FontSize="14"
+                                   Foreground="{DynamicResource AppAccentBrush}" />
+                    <TextBlock Text="Anleitung: Gemini API-Schlüssel erstellen"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center" />
                   </StackPanel>
-                </Button>
-              </Grid>
+                </Expander.Header>
+
+                <StackPanel Spacing="6" Margin="0,2,0,0">
+                  <TextBlock Text="1. Öffne Google AI Studio (aistudio.google.com/apikey) und melde dich mit deinem Google-Konto an."
+                             FontSize="11.5"
+                             TextWrapping="Wrap" />
+                  <TextBlock Text="2. Klicke auf „API-Schlüssel erstellen“ („Create API key“) und wähle oder erstelle ein Google-Cloud-Projekt."
+                             FontSize="11.5"
+                             TextWrapping="Wrap" />
+                  <TextBlock Text="3. Kopiere den generierten Schlüssel (beginnt mit „AIza…“)."
+                             FontSize="11.5"
+                             TextWrapping="Wrap" />
+                  <TextBlock Text="4. Füge ihn oben in das Feld „Gemini API-Schlüssel“ ein und klicke auf „Speichern“."
+                             FontSize="11.5"
+                             TextWrapping="Wrap" />
+                  <TextBlock Text="Tipp: Google AI Studio bietet ein kostenloses Einstiegskontingent (Free Tier). Mit „Modelle laden“ kannst du direkt prüfen, ob dein Schlüssel funktioniert."
+                             FontSize="11"
+                             Foreground="{DynamicResource AppMutedTextBrush}"
+                             TextWrapping="Wrap"
+                             Margin="0,2,0,0" />
+
+                  <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
+                    <Button Classes="win11-tool" Click="OpenAiStudio_Click">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ic:SymbolIcon Symbol="Open" FontSize="13" />
+                        <TextBlock Text="Google AI Studio öffnen" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                    <Button Classes="win11-subtle" Click="CopyAiStudioUrl_Click">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ic:SymbolIcon Symbol="Copy" FontSize="13" />
+                        <TextBlock Text="Link kopieren" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                  </StackPanel>
+                </StackPanel>
+              </Expander>
             </StackPanel>
 
-            <StackPanel Spacing="4">
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Grid.Column="0" Text="Gemini API-Schlüssel" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
-                <Button x:Name="DeleteKeyButton"
-                        Grid.Column="1"
-                        Classes="win11-subtle"
-                        Padding="8,3"
-                        Content="Schlüssel entfernen"
-                        IsVisible="False"
-                        Click="DeleteKey_Click" />
-              </Grid>
-              <TextBox x:Name="SecretBox"
-                       PasswordChar="•"
-                       Watermark="AIza… (Google AI Studio API-Schlüssel)"
-                       CornerRadius="6" />
-              <TextBlock Text="Dein Schlüssel wird lokal verschlüsselt (Windows DPAPI) gespeichert und direkt per x-goog-api-key an Google gesendet."
-                         FontSize="11"
-                         Foreground="{DynamicResource AppMutedTextBrush}"
+            <!-- Panel: Ollama (Lokal / GPU) -->
+            <StackPanel x:Name="OllamaPanel" IsVisible="False" Spacing="12">
+              <StackPanel Spacing="4">
+                <TextBlock Text="Ollama Server-URL" FontSize="12" FontWeight="SemiBold" />
+                <TextBox x:Name="OllamaUrlBox"
+                         Watermark="http://127.0.0.1:11434"
+                         CornerRadius="6" />
+              </StackPanel>
+
+              <StackPanel Spacing="4">
+                <TextBlock Text="Lokales Vision-Modell" FontSize="12" FontWeight="SemiBold" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <ComboBox x:Name="OllamaModelCombo"
+                            Grid.Column="0"
+                            IsEditable="True"
+                            HorizontalAlignment="Stretch"
+                            CornerRadius="6" />
+                  <Button x:Name="FetchOllamaModelsButton"
+                          Grid.Column="1"
+                          Classes="win11-tool"
+                          Click="FetchOllamaModels_Click"
+                          ToolTip.Tip="Installierte Modelle vom lokalen Ollama-Server abrufen">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <ic:SymbolIcon Symbol="ArrowSync" FontSize="14" />
+                      <TextBlock Text="Modelle laden" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </Grid>
+                <TextBlock Text="Läuft 100 % lokal auf deinem PC (GPU) — keine Cloud-Kosten und keine Rate-Limits."
+                           FontSize="11"
+                           Foreground="{DynamicResource AppMutedTextBrush}"
+                           TextWrapping="Wrap" />
+              </StackPanel>
+
+              <Expander HorizontalAlignment="Stretch"
+                        IsExpanded="True"
+                        CornerRadius="6"
+                        Padding="10,8"
+                        Background="{DynamicResource AppSurfaceBrush}"
+                        BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+                        BorderThickness="1">
+                <Expander.Header>
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ic:SymbolIcon Symbol="Desktop"
+                                   FontSize="14"
+                                   Foreground="{DynamicResource AppAccentBrush}" />
+                    <TextBlock Text="Anleitung: Ollama auf dem PC einrichten"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center" />
+                  </StackPanel>
+                </Expander.Header>
+
+                <StackPanel Spacing="6" Margin="0,2,0,0">
+                  <TextBlock Text="1. Lade Ollama (ollama.com/download) herunter und starte es."
+                             FontSize="11.5"
+                             TextWrapping="Wrap" />
+                  <TextBlock Text="2. Lade im Terminal ein Vision-Modell passend zu deinem Grafikspeicher: z. B. 12–16 GB VRAM: ollama pull gemma4:12b · 8 GB VRAM: ollama pull qwen3-vl:8b · 4–6 GB VRAM: ollama pull qwen3.5:4b."
+                             FontSize="11.5"
+                             TextWrapping="Wrap" />
+                  <TextBlock Text="3. Klicke oben auf „Modelle laden“, wähle dein Modell und klicke auf „Speichern“."
+                             FontSize="11.5"
+                             TextWrapping="Wrap" />
+
+                  <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
+                    <Button Classes="win11-tool" Click="OpenOllamaDownload_Click">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ic:SymbolIcon Symbol="Open" FontSize="13" />
+                        <TextBlock Text="Ollama herunterladen" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                    <Button Classes="win11-subtle" Click="CopyOllamaPullCommand_Click">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ic:SymbolIcon Symbol="Copy" FontSize="13" />
+                        <TextBlock Text="gemma4:12b-Befehl kopieren" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                  </StackPanel>
+                </StackPanel>
+              </Expander>
+            </StackPanel>
+
+            <!-- Panel: LM Studio (Lokal / GPU) -->
+            <StackPanel x:Name="LmStudioPanel" IsVisible="False" Spacing="12">
+              <StackPanel Spacing="4">
+                <TextBlock Text="LM Studio Server-URL" FontSize="12" FontWeight="SemiBold" />
+                <TextBox x:Name="LmStudioUrlBox"
+                         Watermark="http://127.0.0.1:1234"
+                         CornerRadius="6" />
+              </StackPanel>
+
+              <StackPanel Spacing="4">
+                <TextBlock Text="Geladenes Vision-Modell" FontSize="12" FontWeight="SemiBold" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <ComboBox x:Name="LmStudioModelCombo"
+                            Grid.Column="0"
+                            IsEditable="True"
+                            HorizontalAlignment="Stretch"
+                            CornerRadius="6" />
+                  <Button x:Name="FetchLmStudioModelsButton"
+                          Grid.Column="1"
+                          Classes="win11-tool"
+                          Click="FetchLmStudioModels_Click"
+                          ToolTip.Tip="Aktives Modell vom lokalen LM Studio Server abrufen">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <ic:SymbolIcon Symbol="ArrowSync" FontSize="14" />
+                      <TextBlock Text="Modelle laden" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </Grid>
+                <TextBlock Text="Verwendet den lokalen OpenAI-kompatiblen Server von LM Studio (Standardport 1234)."
+                           FontSize="11"
+                           Foreground="{DynamicResource AppMutedTextBrush}"
+                           TextWrapping="Wrap" />
+              </StackPanel>
+
+              <Expander HorizontalAlignment="Stretch"
+                        IsExpanded="True"
+                        CornerRadius="6"
+                        Padding="10,8"
+                        Background="{DynamicResource AppSurfaceBrush}"
+                        BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+                        BorderThickness="1">
+                <Expander.Header>
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <ic:SymbolIcon Symbol="Server"
+                                   FontSize="14"
+                                   Foreground="{DynamicResource AppAccentBrush}" />
+                    <TextBlock Text="Anleitung: LM Studio auf dem PC einrichten"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Center" />
+                  </StackPanel>
+                </Expander.Header>
+
+                <StackPanel Spacing="6" Margin="0,2,0,0">
+                  <TextBlock Text="1. Installiere LM Studio (lmstudio.ai) und lade ein Vision-Modell herunter (z. B. Gemma 4 oder Qwen3-VL)."
+                             FontSize="11.5"
+                             TextWrapping="Wrap" />
+                  <TextBlock Text="2. Lade das Modell und starte im Tab „Developer“ den „Local Server“ auf Port 1234."
+                             FontSize="11.5"
+                             TextWrapping="Wrap" />
+                  <TextBlock Text="3. Klicke oben auf „Modelle laden“ und danach auf „Speichern“."
+                             FontSize="11.5"
+                             TextWrapping="Wrap" />
+
+                  <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
+                    <Button Classes="win11-tool" Click="OpenLmStudioWebsite_Click">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <ic:SymbolIcon Symbol="Open" FontSize="13" />
+                        <TextBlock Text="LM Studio öffnen" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                  </StackPanel>
+                </StackPanel>
+              </Expander>
+            </StackPanel>
+
+            <!-- Panel: Lokale ONNX-Analyse (Laptop / CPU) -->
+            <StackPanel x:Name="OnnxPanel" IsVisible="False" Spacing="10">
+              <TextBlock Text="Schnelle, komplett kostenlose Bildanalyse direkt auf deiner CPU — ideal für den Laptop oder als Blitz-Vorsortierung ohne Zusatzsoftware."
+                         FontSize="12"
                          TextWrapping="Wrap" />
-            </StackPanel>
 
-            <Expander x:Name="ApiKeyGuideExpander"
-                      HorizontalAlignment="Stretch"
-                      CornerRadius="6"
+              <Border CornerRadius="6"
                       Padding="10,8"
                       Background="{DynamicResource AppSurfaceBrush}"
                       BorderBrush="{DynamicResource AppSubtleBorderBrush}"
                       BorderThickness="1">
-              <Expander.Header>
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <ic:SymbolIcon Symbol="Key"
-                                 FontSize="14"
-                                 Foreground="{DynamicResource AppAccentBrush}" />
-                  <TextBlock Text="Anleitung: Gemini API-Schlüssel erstellen"
-                             FontSize="12"
-                             FontWeight="SemiBold"
-                             VerticalAlignment="Center" />
+                <StackPanel Spacing="4">
+                  <TextBlock x:Name="OnnxStatusText" FontSize="12" FontWeight="SemiBold" />
+                  <TextBlock x:Name="OnnxPathText"
+                             FontSize="11"
+                             Foreground="{DynamicResource AppMutedTextBrush}"
+                             TextWrapping="Wrap" />
+                  <TextBlock Text="Enthält YuNet (Gesichter), YOLOv8n (Personen), U²-Netp (Saliency), NIMA (Ästhetik) sowie Schärfe- und Belichtungscheck. Start im Hauptfenster per Strg+2."
+                             FontSize="11"
+                             Foreground="{DynamicResource AppMutedTextBrush}"
+                             TextWrapping="Wrap" />
                 </StackPanel>
-              </Expander.Header>
+              </Border>
 
-              <StackPanel Spacing="6" Margin="0,2,0,0">
-                <TextBlock Text="1. Öffne Google AI Studio (aistudio.google.com/apikey) und melde dich mit deinem Google-Konto an."
-                           FontSize="11.5"
-                           TextWrapping="Wrap" />
-                <TextBlock Text="2. Klicke auf „API-Schlüssel erstellen“ („Create API key“) und wähle oder erstelle ein Google-Cloud-Projekt."
-                           FontSize="11.5"
-                           TextWrapping="Wrap" />
-                <TextBlock Text="3. Kopiere den generierten Schlüssel (beginnt mit „AIza…“)."
-                           FontSize="11.5"
-                           TextWrapping="Wrap" />
-                <TextBlock Text="4. Füge ihn oben in das Feld „Gemini API-Schlüssel“ ein und klicke auf „Speichern“."
-                           FontSize="11.5"
-                           TextWrapping="Wrap" />
-                <TextBlock Text="Tipp: Google AI Studio bietet ein kostenloses Einstiegskontingent (Free Tier). Mit „Modelle laden“ kannst du direkt prüfen, ob dein Schlüssel funktioniert."
-                           FontSize="11"
-                           Foreground="{DynamicResource AppMutedTextBrush}"
-                           TextWrapping="Wrap"
-                           Margin="0,2,0,0" />
-
-                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
-                  <Button Classes="win11-tool" Click="OpenAiStudio_Click">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                      <ic:SymbolIcon Symbol="Open" FontSize="13" />
-                      <TextBlock Text="Google AI Studio öffnen" VerticalAlignment="Center" />
-                    </StackPanel>
-                  </Button>
-                  <Button Classes="win11-subtle" Click="CopyAiStudioUrl_Click">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                      <ic:SymbolIcon Symbol="Copy" FontSize="13" />
-                      <TextBlock Text="Link kopieren" VerticalAlignment="Center" />
-                    </StackPanel>
-                  </Button>
-                </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="DownloadOnnxButton"
+                        Classes="win11-tool"
+                        Click="DownloadOnnxModels_Click">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <ic:SymbolIcon Symbol="ArrowDownload" FontSize="14" />
+                    <TextBlock Text="ONNX-Modelle verwalten / laden" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
               </StackPanel>
-            </Expander>
+            </StackPanel>
           </StackPanel>
         </Border>
       </StackPanel>

@@ -1,0 +1,88 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ic="using:FluentIcons.Avalonia"
+        x:Class="Blitzbild.App.Views.ModelDownloadDialogWindow"
+        Title="Lokale Bildanalyse (ONNX)"
+        Width="490"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource AppSurfaceBrush}">
+  <StackPanel Margin="22" Spacing="14">
+    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+      <ic:SymbolIcon Symbol="Laptop"
+                     FontSize="22"
+                     Foreground="{DynamicResource AppAccentBrush}"
+                     VerticalAlignment="Center" />
+      <TextBlock Text="Lokale Bildanalyse (ONNX · Laptop / CPU)"
+                 FontSize="18"
+                 FontWeight="Bold"
+                 VerticalAlignment="Center" />
+    </StackPanel>
+
+    <TextBlock x:Name="DescriptionText"
+               TextWrapping="Wrap"
+               FontSize="13" />
+
+    <Border Background="{DynamicResource AppCardBrush}"
+            BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+            BorderThickness="1"
+            CornerRadius="6"
+            Padding="12,10">
+      <StackPanel Spacing="4">
+        <TextBlock Text="Enthaltene Modelle (SHA-256-geprüft, 100 % offline auf CPU):"
+                   FontSize="12"
+                   FontWeight="SemiBold" />
+        <TextBlock Text="• YuNet (Gesichter) · YOLOv8n (Personen) · U²-Netp (Saliency) · NIMA (Ästhetik) plus Schärfe- &amp; Belichtungscheck"
+                   FontSize="12"
+                   Foreground="{DynamicResource AppMutedTextBrush}"
+                   TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+
+    <StackPanel x:Name="ProgressPanel"
+                IsVisible="False"
+                Spacing="6">
+      <TextBlock x:Name="ProgressLabel"
+                 FontSize="12"
+                 FontWeight="SemiBold" />
+      <ProgressBar x:Name="DownloadProgressBar"
+                   Minimum="0"
+                   Maximum="100"
+                   Height="6"
+                   Foreground="{DynamicResource AppAccentBrush}" />
+      <TextBlock x:Name="ProgressDetailLabel"
+                 FontSize="11"
+                 Foreground="{DynamicResource AppMutedTextBrush}" />
+    </StackPanel>
+
+    <TextBlock x:Name="ErrorText"
+               IsVisible="False"
+               TextWrapping="Wrap"
+               FontSize="12"
+               Foreground="{StaticResource SelectionRedBrush}" />
+
+    <StackPanel Orientation="Horizontal"
+                HorizontalAlignment="Right"
+                Spacing="8"
+                Margin="0,4,0,0">
+      <Button x:Name="CancelButton"
+              Content="Abbrechen"
+              CornerRadius="6"
+              Padding="12,7"
+              Click="Cancel_Click" />
+      <Button x:Name="GeometryOnlyButton"
+              Content="Nur Geometrie (offline)"
+              CornerRadius="6"
+              Padding="12,7"
+              Click="GeometryOnly_Click" />
+      <Button x:Name="DownloadButton"
+              Content="Modelle laden &amp; bewerten"
+              Classes="accent"
+              CornerRadius="6"
+              Padding="14,7"
+              Click="Download_Click" />
+    </StackPanel>
+  </StackPanel>
+</Window>

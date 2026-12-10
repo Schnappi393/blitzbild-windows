@@ -51,7 +51,7 @@ public sealed class ThemeAndPreferencesTests
     }
 
     [Fact]
-    public void CommandCatalogFindsGeminiRemovesLegacyProvidersAndRecognizesRawHeic()
+    public void CommandCatalogFindsLocalAndGeminiProvidersAndRecognizesRawHeic()
     {
         var darkMatches = SheetCommandCatalog.Filter("Dark Mode", _ => true);
         Assert.Contains(darkMatches, m => m.Command.Id == SheetCommandId.CycleTheme);
@@ -59,15 +59,21 @@ public sealed class ThemeAndPreferencesTests
         var geminiMatches = SheetCommandCatalog.Filter("Gemini", _ => true);
         Assert.Contains(geminiMatches, m => m.Command.Id == SheetCommandId.GeminiMode);
 
+        var onnxMatches = SheetCommandCatalog.Filter("ONNX", _ => true);
+        Assert.Contains(onnxMatches, m => m.Command.Id == SheetCommandId.LocalVisionMode);
+
+        var ollamaMatches = SheetCommandCatalog.Filter("Ollama", _ => true);
+        Assert.Contains(ollamaMatches, m => m.Command.Id == SheetCommandId.OllamaMode);
+
+        var lmStudioMatches = SheetCommandCatalog.Filter("LM Studio", _ => true);
+        Assert.Contains(lmStudioMatches, m => m.Command.Id == SheetCommandId.LmStudioMode);
+
         var sidebarMatches = SheetCommandCatalog.Filter("Seitenleiste", _ => true);
         Assert.Contains(sidebarMatches, m => m.Command.Id == SheetCommandId.ToggleSidebar);
 
         Assert.DoesNotContain(SheetCommandCatalog.All, c =>
             c.Title.Contains("OpenAI", StringComparison.OrdinalIgnoreCase) ||
-            c.Title.Contains("Claude", StringComparison.OrdinalIgnoreCase) ||
-            c.Title.Contains("Ollama", StringComparison.OrdinalIgnoreCase) ||
-            c.Title.Contains("LM Studio", StringComparison.OrdinalIgnoreCase) ||
-            c.Title.Contains("ONNX", StringComparison.OrdinalIgnoreCase));
+            c.Title.Contains("Claude", StringComparison.OrdinalIgnoreCase));
 
         Assert.True(ImageCatalog.IsRawExtension(".cr3"));
         Assert.True(ImageCatalog.IsRawExtension(".RAF"));

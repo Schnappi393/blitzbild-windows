@@ -13,6 +13,7 @@ using Blitzbild.App.ViewModels;
 using Blitzbild.Core.Books;
 using Blitzbild.Core.Commands;
 using Blitzbild.Core.Files;
+using Blitzbild.Vision;
 
 namespace Blitzbild.App.Views;
 
@@ -110,6 +111,7 @@ public partial class MainWindow : Window
         vm.RequestOpenSystemFolder += OpenSystemFolder;
         vm.PromptAiReviewAsync = ShowAiReviewConfirmAsync;
         vm.PromptVariantComparisonAsync = ShowVariantComparisonAsync;
+        vm.PromptModelSetupAsync = ShowModelSetupAsync;
         vm.Updater.RequestOpenUrl += OpenExternalUrl;
         vm.Updater.RequestOpenUpdateDialog += () => _ = OpenUpdateDialogAsync();
         vm.Updater.RequestShutdownForUpdate += ShutdownForUpdate;
@@ -296,7 +298,8 @@ public partial class MainWindow : Window
                 vm.UseDynamicWindowsColors,
                 vm.SetDynamicWindowsColors,
                 vm.Updater,
-                OpenDiagnosticsWindow);
+                OpenDiagnosticsWindow,
+                vm.OnnxModelManager);
             await dialog.ShowDialog(this);
         }
         finally
@@ -324,6 +327,26 @@ public partial class MainWindow : Window
         {
             var dialog = new AiReviewConfirmWindow(provider, model, singleCount, selectionCount, folderCount, defaultScope);
             return await dialog.ShowDialog<AiReviewScope?>(this);
+        }
+        finally
+        {
+            _modalOpen = false;
+            Focus();
+        }
+    }
+
+    private async Task<ModelSetupChoice> ShowModelSetupAsync(OnnxModelManager modelManager)
+    {
+        if (_modalOpen)
+        {
+            return ModelSetupChoice.Cancel;
+        }
+
+        _modalOpen = true;
+        try
+        {
+            var dialog = new ModelDownloadDialogWindow(modelManager);
+            return await dialog.ShowDialog<ModelSetupChoice>(this);
         }
         finally
         {
@@ -676,6 +699,30 @@ public partial class MainWindow : Window
                     e.Handled = true;
                 }
             }
+            else if (e.Key is Key.D2 or Key.NumPad2)
+            {
+                if (vm.IsCommandEnabled(SheetCommandId.LocalVisionMode))
+                {
+                    vm.ExecuteCommand(SheetCommandId.LocalVisionMode);
+                    e.Handled = true;
+                }
+            }
+            else if (e.Key is Key.D3 or Key.NumPad3)
+            {
+                if (vm.IsCommandEnabled(SheetCommandId.OllamaMode))
+                {
+                    vm.ExecuteCommand(SheetCommandId.OllamaMode);
+                    e.Handled = true;
+                }
+            }
+            else if (e.Key is Key.D4 or Key.NumPad4)
+            {
+                if (vm.IsCommandEnabled(SheetCommandId.LmStudioMode))
+                {
+                    vm.ExecuteCommand(SheetCommandId.LmStudioMode);
+                    e.Handled = true;
+                }
+            }
             else if (e.Key == Key.B)
             {
                 vm.ToggleSidebar();
@@ -684,7 +731,7 @@ public partial class MainWindow : Window
             else if (e.Key == Key.OemComma)
             {
                 e.Handled = true;
-                await OpenSettingsAsync(AiProvider.Gemini);
+                vm.OpenSettings();
             }
 
             return;

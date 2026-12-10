@@ -271,4 +271,232 @@ public sealed class PhotoReviewServiceTests
             "https://generativelanguage.googleapis.com/v1beta/models?pageSize=200",
             handler.LastRequest?.RequestUri?.ToString());
     }
+
+    [Fact]
+    public async Task EvaluatePhotoSupportsOllamaAndStripsThinkTags()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), "blitzbild-ollama-" + Guid.NewGuid().ToString("N") + ".jpg");
+        try
+        {
+            using (var bmp = new SKBitmap(200, 150))
+            using (var canvas = new SKCanvas(bmp))
+            {
+                canvas.Clear(SKColors.ForestGreen);
+                using var img = SKImage.FromBitmap(bmp);
+                using var data = img.Encode(SKEncodedImageFormat.Jpeg, 85);
+                using var fs = File.OpenWrite(tempFile);
+                data.SaveTo(fs);
+            }
+
+            var handler = new MockHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """
+                    {
+                      "choices": [
+                        {
+                          "message": {
+                            "content": "<think>Prüfe zuerst Vordergrund und Licht...</think>\n```json\n{\"composition\":85,\"light\":80,\"moment\":75,\"craft\":80,\"reason\":\"Klare Linienführung. Angenehmes Seitenlicht.\"}\n```"
+                          }
+                        }
+                      ]
+                    }
+                    """,
+                    Encoding.UTF8,
+                    "application/json")
+            });
+
+            using var svc = new PhotoReviewService(handler);
+            var item = new PhotoItem(tempFile, Path.GetFileName(tempFile), "test", DateTime.UtcNow, new FileInfo(tempFile).Length);
+            var verdict = await svc.EvaluatePhotoAsync(
+                item,
+                AiProvider.Ollama,
+                "gemma4:12b",
+                AiSettings.DefaultOllamaBaseUrl,
+                apiKey: null);
+
+            Assert.Equal(80, verdict.Score);
+            Assert.Equal("http://127.0.0.1:11434/v1/chat/completions", handler.LastRequest?.RequestUri?.ToString());
+            Assert.Null(handler.LastRequest?.Headers.Authorization);
+            Assert.Contains("data:image/jpeg;base64,", handler.LastBody);
+            Assert.Contains("gemma4:12b", handler.LastBody);
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
+    public async Task FetchAvailableModelsWorksForOllamaTagsAndLmStudio()
+    {
+        const string ollamaJson = """
+            {
+              "models": [
+                { "name": "qwen3-vl:8b" },
+                { "name": "nomic-embed-text:latest" },
+                { "name": "gemma4:12b" },
+                { "name": "llava:13b" }
+              ]
+            }
+            """;
+
+        var ollamaHandler = new MockHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(ollamaJson, Encoding.UTF8, "application/json")
+        });
+
+        using var ollamaSvc = new PhotoReviewService(ollamaHandler);
+        var ollamaModels = await ollamaSvc.FetchAvailableModelsAsync(
+            AiProvider.Ollama,
+            AiSettings.DefaultOllamaBaseUrl,
+            null);
+
+        Assert.Equal(["gemma4:12b", "qwen3-vl:8b", "llava:13b"], ollamaModels);
+        Assert.Equal("http://127.0.0.1:11434/api/tags", ollamaHandler.LastRequest?.RequestUri?.ToString());
+
+        const string lmsJson = """
+            {
+              "data": [
+                { "id": "text-embedding-bge-small" },
+                { "id": "qwen3-vl-8b" },
+                { "id": "custom-vision-model" }
+              ]
+            }
+            """;
+
+        var lmsHandler = new MockHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(lmsJson, Encoding.UTF8, "application/json")
+        });
+
+        using var lmsSvc = new PhotoReviewService(lmsHandler);
+        var lmsModels = await lmsSvc.FetchAvailableModelsAsync(
+            AiProvider.LmStudio,
+            AiSettings.DefaultLmStudioBaseUrl,
+            null);
+
+        Assert.Equal(["qwen3-vl-8b", "custom-vision-model"], lmsModels);
+        Assert.Equal("http://127.0.0.1:1234/v1/models", lmsHandler.LastRequest?.RequestUri?.ToString());
+    }
+
+    [Fact]
+    public async Task EvaluatePhotoRetriesOnGemini503And429RetryDelay()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), "blitzbild-retry-" + Guid.NewGuid().ToString("N") + ".jpg");
+        try
+        {
+            using (var bmp = new SKBitmap(200, 150))
+            using (var canvas = new SKCanvas(bmp))
+            {
+                canvas.Clear(SKColors.SteelBlue);
+                using var img = SKImage.FromBitmap(bmp);
+                using var data = img.Encode(SKEncodedImageFormat.Jpeg, 85);
+                using var fs = File.OpenWrite(tempFile);
+                data.SaveTo(fs);
+            }
+
+            var attempt = 0;
+            var notices = new List<string>();
+            var handler = new MockHttpHandler(_ =>
+            {
+                attempt++;
+                if (attempt <= 2)
+                {
+                    return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                    {
+                        Content = new StringContent(
+                            """{"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}""",
+                            Encoding.UTF8,
+                            "application/json")
+                    };
+                }
+
+                if (attempt == 3)
+                {
+                    return new HttpResponseMessage((HttpStatusCode)429)
+                    {
+                        Content = new StringContent(
+                            """{"error":{"code":429,"message":"Rate limit exceeded. Please retry in 12.5s.","status":"RESOURCE_EXHAUSTED"}}""",
+                            Encoding.UTF8,
+                            "application/json")
+                    };
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        """{"candidates":[{"content":{"parts":[{"text":"{\"composition\":78,\"light\":82,\"moment\":80,\"craft\":76,\"reason\":\"Saubere Bildwirkung. Gute Tiefe.\"}"}]}}]}""",
+                        Encoding.UTF8,
+                        "application/json")
+                };
+            });
+
+            using var svc = new PhotoReviewService(handler) { RetryDelayOverride = TimeSpan.FromMilliseconds(1) };
+            var item = new PhotoItem(tempFile, Path.GetFileName(tempFile), "test", DateTime.UtcNow, new FileInfo(tempFile).Length);
+            var verdict = await svc.EvaluatePhotoAsync(
+                item,
+                AiProvider.Gemini,
+                "gemini-3.5-flash-lite",
+                AiSettings.DefaultGeminiBaseUrl,
+                "AIzaTestKey123",
+                onStatusNotice: msg => notices.Add(msg));
+
+            Assert.Equal(79, verdict.Score);
+            Assert.Equal(4, attempt);
+            Assert.Equal(3, notices.Count);
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
+
+    [Fact]
+    public async Task EvaluatePhotoDoesNotRetryZeroQuota429()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), "blitzbild-zero-" + Guid.NewGuid().ToString("N") + ".jpg");
+        try
+        {
+            using (var bmp = new SKBitmap(200, 150))
+            using (var canvas = new SKCanvas(bmp))
+            {
+                canvas.Clear(SKColors.Gray);
+                using var img = SKImage.FromBitmap(bmp);
+                using var data = img.Encode(SKEncodedImageFormat.Jpeg, 85);
+                using var fs = File.OpenWrite(tempFile);
+                data.SaveTo(fs);
+            }
+
+            var calls = 0;
+            var handler = new MockHttpHandler(_ =>
+            {
+                calls++;
+                return new HttpResponseMessage((HttpStatusCode)429)
+                {
+                    Content = new StringContent(
+                        """{"error":{"code":429,"message":"Quota exceeded for metric: generate_content_free_tier_requests, limit: 0, model: gemini-3.1-pro"}}""",
+                        Encoding.UTF8,
+                        "application/json")
+                };
+            });
+
+            using var svc = new PhotoReviewService(handler) { RetryDelayOverride = TimeSpan.FromMilliseconds(1) };
+            var item = new PhotoItem(tempFile, Path.GetFileName(tempFile), "test", DateTime.UtcNow, new FileInfo(tempFile).Length);
+            var ex = await Assert.ThrowsAsync<AiReviewException>(() => svc.EvaluatePhotoAsync(
+                item,
+                AiProvider.Gemini,
+                "gemini-3.1-pro-preview",
+                AiSettings.DefaultGeminiBaseUrl,
+                "AIzaTestKey123"));
+
+            Assert.Equal(1, calls);
+            Assert.Contains("limit: 0", ex.Message, StringComparison.Ordinal);
+            Assert.Contains("Ollama", ex.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
 }

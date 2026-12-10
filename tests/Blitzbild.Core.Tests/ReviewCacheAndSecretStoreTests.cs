@@ -92,4 +92,37 @@ public sealed class ReviewCacheAndSecretStoreTests
             }
         }
     }
+
+    [Fact]
+    public void AiSettingsStoreRoundTripsLocalBaseUrlsAndPreferredProvider()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "blitzbild-localprefs-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var settingsPath = Path.Combine(tempDir, "ai-settings.json");
+            var store = new AiSettingsStore(settingsPath);
+            var settings = new AiSettings
+            {
+                PreferredLlmProvider = AiProvider.Ollama
+            };
+            settings.SetBaseUrl(AiProvider.Ollama, "http://192.168.1.50:11434/");
+            settings.SetBaseUrl(AiProvider.LmStudio, "http://127.0.0.1:4321");
+            settings.SetModel(AiProvider.Ollama, "qwen3-vl:8b");
+            store.Save(settings);
+
+            var reloaded = store.Load();
+            Assert.Equal(AiProvider.Ollama, reloaded.PreferredLlmProvider);
+            Assert.Equal("http://192.168.1.50:11434", reloaded.GetBaseUrl(AiProvider.Ollama));
+            Assert.Equal("http://127.0.0.1:4321", reloaded.GetBaseUrl(AiProvider.LmStudio));
+            Assert.Equal("qwen3-vl:8b", reloaded.GetModel(AiProvider.Ollama));
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
 }

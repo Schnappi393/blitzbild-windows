@@ -39,11 +39,20 @@ public partial class AiReviewConfirmWindow : Window
         _folderCount = folderCount;
         _scope = initialScope;
 
-        ProviderIcon.Symbol = Symbol.Sparkle;
+        ProviderIcon.Symbol = provider switch
+        {
+            AiProvider.Ollama => Symbol.Desktop,
+            AiProvider.LmStudio => Symbol.Server,
+            _ => Symbol.Cloud
+        };
 
-        TitleText.Text = "Mit Google Gemini bewerten";
+        TitleText.Text = provider.IsLocal()
+            ? $"Mit lokalem {provider.DisplayName()} bewerten"
+            : "Mit Google Gemini bewerten";
         ModelText.Text = model;
-        PrivacyHintText.Text = "Freigegebene Vorschauen werden zur Bildbewertung an Google Gemini gesendet. Es gelten die Bedingungen deines Google-API-Schlüssels.";
+        PrivacyHintText.Text = provider.IsLocal()
+            ? $"Freigegebene Vorschauen werden ausschließlich lokal an deinen {provider.DisplayName()}-Server auf deinem PC gesendet – kostenlos, offline und ohne Limits."
+            : "Freigegebene Vorschauen werden zur Bildbewertung an Google Gemini gesendet. Es gelten die Bedingungen deines Google-API-Schlüssels.";
 
         UpdateScopeUi();
         Opened += (_, _) => StartButton.Focus();

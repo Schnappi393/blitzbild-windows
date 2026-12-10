@@ -35,6 +35,7 @@ public partial class VariantComparisonWindow : Window
 
     private BookVerdict? _verdict;
     private PhotoItem? _winnerPhoto;
+    private AiProvider _selectedProvider = AiProvider.Gemini;
     private CancellationTokenSource? _taskCts;
 
     public VariantComparisonWindow()
@@ -65,11 +66,52 @@ public partial class VariantComparisonWindow : Window
 
         BookNameText.Text = book.Name;
         GoalBox.Text = book.Goal;
+        _selectedProvider = initialProvider;
         RenderVariants(null);
-
-        var model = _settingsStore.Load().GetModel(AiProvider.Gemini);
-        ProviderHintText.Text = $"{model} · Buchziel und markierte Vorschauen werden mit Google Gemini verglichen";
+        ApplyProviderSelectionUi();
         UpdateActionButtons();
+    }
+
+    private void ApplyProviderSelectionUi()
+    {
+        SetActive(BtnCompareGemini, _selectedProvider == AiProvider.Gemini);
+        SetActive(BtnCompareOllama, _selectedProvider == AiProvider.Ollama);
+        SetActive(BtnCompareLmStudio, _selectedProvider == AiProvider.LmStudio);
+
+        var settings = _settingsStore.Load();
+        var model = settings.GetModel(_selectedProvider);
+        var scopeLabel = _selectedProvider.IsLocal()
+            ? $"lokalem {_selectedProvider.DisplayName()}"
+            : "Google Gemini";
+        ProviderHintText.Text = $"{model} · Buchziel und markierte Vorschauen werden mit {scopeLabel} verglichen";
+        StartButton.Content = $"Mit {_selectedProvider.DisplayName()} vergleichen";
+    }
+
+    private void ProviderTab_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_taskCts is not null)
+        {
+            return;
+        }
+
+        if (sender is Button { Tag: string tag } && Enum.TryParse<AiProvider>(tag, out var provider))
+        {
+            _selectedProvider = provider;
+            ErrorText.IsVisible = false;
+            ApplyProviderSelectionUi();
+        }
+    }
+
+    private static void SetActive(Button btn, bool active)
+    {
+        if (active)
+        {
+            if (!btn.Classes.Contains("active")) btn.Classes.Add("active");
+        }
+        else
+        {
+            btn.Classes.Remove("active");
+        }
     }
 
     private void RenderVariants(BookVerdict? verdict)
@@ -144,13 +186,13 @@ public partial class VariantComparisonWindow : Window
         }
 
         var settings = _settingsStore.Load();
-        var model = settings.GetModel(AiProvider.Gemini);
-        var baseUrl = settings.GetBaseUrl(AiProvider.Gemini);
-        var apiKey = _secretStore.ReadKey(AiProvider.Gemini);
+        var model = settings.GetModel(_selectedProvider);
+        var baseUrl = settings.GetBaseUrl(_selectedProvider);
+        var apiKey = _selectedProvider.RequiresApiKey() ? _secretStore.ReadKey(_selectedProvider) : null;
 
         ErrorText.IsVisible = false;
         _verdict = null;
-        ProgressLabel.Text = $"Gemini vergleicht {_photos.Count} Varianten fürs Buch …";
+        ProgressLabel.Text = $"{_selectedProvider.DisplayName()} vergleicht {_photos.Count} Varianten fürs Buch …";
         ProgressPanel.IsVisible = true;
 
         var cts = new CancellationTokenSource();
@@ -162,7 +204,7 @@ public partial class VariantComparisonWindow : Window
             var answer = await _comparisonService.CompareAsync(
                 _photos,
                 goal,
-                AiProvider.Gemini,
+                _selectedProvider,
                 model,
                 baseUrl,
                 apiKey,
@@ -172,7 +214,7 @@ public partial class VariantComparisonWindow : Window
                     try
                     {
                         var updated = _settingsStore.Load();
-                        updated.SetModel(AiProvider.Gemini, fallback);
+                        updated.SetModel(_selectedProvider, fallback);
                         _settingsStore.Save(updated);
                     }
                     catch
@@ -182,7 +224,7 @@ public partial class VariantComparisonWindow : Window
 
                     Dispatcher.UIThread.Post(() =>
                     {
-                        ProviderHintText.Text = $"{fallback} · Buchziel und markierte Vorschauen werden mit Google Gemini verglichen";
+                        ProviderHintText.Text = $"{fallback} · Buchziel und markierte Vorschauen werden mit {_selectedProvider.DisplayName()} verglichen";
                     });
                 });
 

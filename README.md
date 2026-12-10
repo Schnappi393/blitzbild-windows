@@ -7,7 +7,10 @@ Windows-Port der schnellen Kontaktbogen-App [`cmagnussen/blitzbild-app`](https:/
 - **Unterstützte Bildformate:** JPEG, PNG, WebP, TIFF, BMP, GIF, **HEIC / HEIF / AVIF** (`Magick.NET`) sowie schnelle Embedded-JPEG-Vorschauen für **Kamera-RAWs** (`.dng`, `.cr2`, `.cr3`, `.nef`, `.nrw`, `.arw`, `.raf`, `.orf`, `.rw2`, `.pef`, `.srw`).
 - **Dynamische Windows-11-Farben & Dark Mode:** Übernimmt live die Windows-11-Akzentfarbe dezent für Oberfläche, Karten und Steuerelemente (jederzeit in den Einstellungen umschaltbar; Fotohintergrund bleibt 100 % farbneutral); per `Strg+Umschalt+T` zwischen **Dunkel**, **Hell** und **System** wechselbar.
 - **Fotobuch-Kuration & Mehr-Buch-Verwaltung:** Gelber Bildcursor, Auswahl (`X`, `P`), Best Shot (`B` + Split-Vergleich `V`), mehrere Bücher pro Ordner (`J`), Drag-&-Drop-Reihenfolge, nicht-destruktives Aussortieren (`H`/`Z`), optionaler System-Papierkorb (`Entf` mit Bestätigung), atomarer Export inkl. `Auswahl.tsv` (`E`, öffnen mit `F`), Command Palette (`Strg+K` / `?`).
-- **Google Gemini Bildbewertung & Variantenvergleich:** Einzelbild- und Kontaktblatt-Variantenvergleich (`M` / `C`) ausschließlich über die **Google Gemini API** (API-Schlüssel lokal per DPAPI verschlüsselt).
+- **Lokale KI & Cloud-KI zur Wahl (kostenlos offline oder per API):**
+  - **Lokale ONNX-Analyse (`Strg+2`, Laptop / CPU):** Blitzschnelle Offline-Analyse mit Gesichtern (YuNet), Personen (YOLOv8n), Saliency (U²-Netp), Ästhetik (NIMA) sowie Schärfe- und Belichtungsprüfung direkt auf der CPU.
+  - **Lokale Vision-LLMs (`Strg+3` Ollama / `Strg+4` LM Studio, PC / GPU):** Vollständige Bildbewertung und Variantenvergleich kostenlos auf deiner eigenen Grafikkarte (z. B. `gemma4:12b`, `qwen3-vl:8b`).
+  - **Google Gemini (`Strg+1`):** Cloud-Bewertung & Variantenvergleich über die Google Gemini API (mit automatischem `503`/`429`-Retry und verschlüsselter DPAPI-Key-Speicherung).
 - **In-App GitHub-Updater:** Automatische Update-Prüfung beim Start via GitHub Releases mit SHA-256-Prüfung, Fortschrittsanzeige und direktem Neustart.
 - **In-App Diagnose & Logs (`Strg+Umschalt+D`):** Live-Protokollierung von Fehlern, Warnungen und Systemstatus mit Schweregrad-Filter, Suche, Bericht-Export und automatischer API-Key-Schwärzung.
 
@@ -25,8 +28,9 @@ Windows-Port der schnellen Kontaktbogen-App [`cmagnussen/blitzbild-app`](https:/
 | `D` / `G` | Harmonische Diagonalen / Goldener Schnitt |
 | `1` / `2` / `S` | Alle Bilder / Auswahl / umschalten |
 | `J` / `M` / `C` | Buchziel / Variante markieren / Varianten vergleichen |
-| `Strg+0` / `Strg+1` | Ohne KI sichten / Mit Google Gemini bewerten |
-| `K` / `N` | Nach Gemini-Ranking / Dateiname sortieren |
+| `Strg+0` / `Strg+1` | Ohne KI sichten / Mit Google Gemini bewerten (Cloud) |
+| `Strg+2` / `Strg+3` / `Strg+4` | Lokale ONNX-Analyse / Ollama / LM Studio (kostenlos &amp; offline) |
+| `K` / `N` | Nach KI-Ranking / Dateiname sortieren |
 | `E` / `F` | Auswahl exportieren / Exportordner öffnen |
 | `Strg+K` oder `?` | Command Palette |
 | `Strg+Umschalt+D` | Diagnose-, Fehler- & Log-Fenster öffnen |

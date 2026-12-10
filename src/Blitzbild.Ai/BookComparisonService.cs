@@ -13,6 +13,12 @@ public sealed class BookComparisonService : IDisposable
         PropertyNameCaseInsensitive = true
     };
 
+    private static readonly TimeSpan[] ServiceUnavailableBackoff =
+    [
+        TimeSpan.FromSeconds(3),
+        TimeSpan.FromSeconds(6)
+    ];
+
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;
 
@@ -36,6 +42,8 @@ public sealed class BookComparisonService : IDisposable
         }
     }
 
+    internal TimeSpan? RetryDelayOverride { get; set; }
+
     public async Task<BookVerdict> CompareAsync(
         IReadOnlyList<PhotoItem> photos,
         string goal,
@@ -46,7 +54,7 @@ public sealed class BookComparisonService : IDisposable
         CancellationToken ct = default,
         Action<string>? onModelFallback = null)
     {
-        if (string.IsNullOrWhiteSpace(apiKey))
+        if (provider.RequiresApiKey() && string.IsNullOrWhiteSpace(apiKey))
         {
             throw new AiReviewException($"Hinterlege deinen {provider.DisplayName()}-API-Schlüssel in den Einstellungen.");
         }
@@ -59,83 +67,107 @@ public sealed class BookComparisonService : IDisposable
             goal.Trim();
 
         var resolvedModel = string.IsNullOrWhiteSpace(model) ? provider.DefaultModel() : model.Trim();
-        var (status, body) = await SendComparisonRequestAsync(prompt, base64, resolvedModel, baseUrl, apiKey, ct);
+        var resolvedBaseUrl = string.IsNullOrWhiteSpace(baseUrl) ? provider.DefaultBaseUrl() : baseUrl.Trim().TrimEnd('/');
 
-        if (status == HttpStatusCode.NotFound &&
-            PhotoReviewService.TryResolveFallbackModel(resolvedModel, body, provider) is { } fallbackModel)
+        var serviceUnavailableRetries = 0;
+        var fallbackAttempted = false;
+        HttpStatusCode status;
+        string body;
+
+        while (true)
         {
-            AppDiagnostics.Warning(
-                "Gemini",
-                $"Modell '{resolvedModel}' nicht verfügbar (HTTP 404) – wechsle automatisch auf '{fallbackModel}'.",
-                body.Length <= 600 ? body : string.Concat(body.AsSpan(0, 600), " …"));
-
-            var (retryStatus, retryBody) = await SendComparisonRequestAsync(prompt, base64, fallbackModel, baseUrl, apiKey, ct);
-            if (retryStatus == HttpStatusCode.OK)
+            (status, body) = await SendComparisonRequestAsync(provider, resolvedBaseUrl, prompt, base64, resolvedModel, apiKey, ct);
+            if (status == HttpStatusCode.OK)
             {
-                onModelFallback?.Invoke(fallbackModel);
-                return ParseVerdict(retryBody, provider, photos.Count);
+                return ParseVerdict(body, provider, photos.Count);
             }
 
-            status = retryStatus;
-            body = retryBody;
-            resolvedModel = fallbackModel;
+            if (provider == AiProvider.Gemini)
+            {
+                if (status == HttpStatusCode.ServiceUnavailable &&
+                    serviceUnavailableRetries < ServiceUnavailableBackoff.Length)
+                {
+                    var waitDelay = RetryDelayOverride ?? ServiceUnavailableBackoff[serviceUnavailableRetries];
+                    serviceUnavailableRetries++;
+                    AppDiagnostics.Warning(
+                        "Gemini",
+                        $"Variantenvergleich HTTP 503 (Modell '{resolvedModel}') – Versuch {serviceUnavailableRetries}/{ServiceUnavailableBackoff.Length}.");
+                    await Task.Delay(waitDelay, ct);
+                    continue;
+                }
+
+                if (status == HttpStatusCode.NotFound &&
+                    !fallbackAttempted &&
+                    PhotoReviewService.TryResolveFallbackModel(resolvedModel, body, provider) is { } fallbackModel)
+                {
+                    fallbackAttempted = true;
+                    AppDiagnostics.Warning(
+                        "Gemini",
+                        $"Modell '{resolvedModel}' nicht verfügbar (HTTP 404) – wechsle automatisch auf '{fallbackModel}'.",
+                        body.Length <= 600 ? body : string.Concat(body.AsSpan(0, 600), " …"));
+                    resolvedModel = fallbackModel;
+
+                    var (retryStatus, retryBody) = await SendComparisonRequestAsync(provider, resolvedBaseUrl, prompt, base64, resolvedModel, apiKey, ct);
+                    if (retryStatus == HttpStatusCode.OK)
+                    {
+                        onModelFallback?.Invoke(resolvedModel);
+                        return ParseVerdict(retryBody, provider, photos.Count);
+                    }
+
+                    status = retryStatus;
+                    body = retryBody;
+                }
+            }
+
+            break;
         }
 
-        if (status != HttpStatusCode.OK)
-        {
-            var code = (int)status;
-            var apiMessage = PhotoReviewService.TryExtractGeminiErrorMessage(body);
-            AppDiagnostics.Error(
-                "Gemini",
-                $"Variantenvergleich fehlgeschlagen (HTTP {code}, Modell: {resolvedModel})",
-                body.Length <= 600 ? body : string.Concat(body.AsSpan(0, 600), " …"));
-            if (code is 401 or 403 ||
-                (code == 400 && body.Contains("API_KEY_INVALID", StringComparison.OrdinalIgnoreCase)))
-            {
-                throw new AiReviewException($"Der {provider.DisplayName()}-API-Schlüssel ist ungültig.", alreadyLogged: true);
-            }
-
-            if (code == 404)
-            {
-                var detail = string.IsNullOrWhiteSpace(apiMessage) ? string.Empty : $" ({apiMessage})";
-                throw new AiReviewException(
-                    $"Das Gemini-Modell '{resolvedModel}' ist nicht mehr verfügbar (HTTP 404). Bitte wähle in den Einstellungen unter 'Modelle laden' ein aktuelles Modell.{detail}",
-                    alreadyLogged: true);
-            }
-
-            var extra = string.IsNullOrWhiteSpace(apiMessage) ? string.Empty : $" ({apiMessage})";
-            throw new AiReviewException($"Gemini-Vergleich fehlgeschlagen (HTTP {code}). Prüfe Modellnamen und Verbindung.{extra}", alreadyLogged: true);
-        }
-
-        return ParseVerdict(body, provider, photos.Count);
+        PhotoReviewService.ThrowForHttpError(provider, resolvedModel, resolvedBaseUrl, "Variantenvergleich", status, body, isComparison: true);
+        throw new InvalidOperationException();
     }
 
     private async Task<(HttpStatusCode StatusCode, string Body)> SendComparisonRequestAsync(
+        AiProvider provider,
+        string baseUrl,
         string prompt,
         string base64,
         string model,
-        string baseUrl,
         string? apiKey,
         CancellationToken ct)
     {
-        var endpoint = PhotoReviewService.BuildCompletionEndpoint(baseUrl, model);
+        var endpoint = PhotoReviewService.BuildCompletionEndpoint(provider, baseUrl, model);
         using var req = new HttpRequestMessage(HttpMethod.Post, endpoint);
-        PhotoReviewService.AttachProviderHeaders(req, apiKey);
+        PhotoReviewService.AttachProviderHeaders(req, provider, apiKey);
         req.Content = new StringContent(
-            JsonSerializer.Serialize(BuildRequestBody(prompt, base64)),
+            JsonSerializer.Serialize(BuildRequestBody(provider, model, prompt, base64)),
             Encoding.UTF8,
             "application/json");
 
-        using var response = await _http.SendAsync(req, ct);
-        var body = await response.Content.ReadAsStringAsync(ct);
-        return (response.StatusCode, body);
+        try
+        {
+            using var response = await _http.SendAsync(req, ct);
+            var body = await response.Content.ReadAsStringAsync(ct);
+            return (response.StatusCode, body);
+        }
+        catch (HttpRequestException ex) when (provider.IsLocal())
+        {
+            AppDiagnostics.Error(
+                provider.DisplayName(),
+                $"Lokaler {provider.DisplayName()}-Server unter '{baseUrl}' nicht erreichbar.",
+                exception: ex);
+            throw new AiReviewException(
+                $"Lokaler {provider.DisplayName()}-Server unter {baseUrl} nicht erreichbar. Ist {provider.DisplayName()} gestartet?",
+                alreadyLogged: true);
+        }
     }
 
     public static BookVerdict ParseVerdict(string responseJson, AiProvider provider, int photoCount)
     {
         try
         {
-            var payloadText = PhotoReviewService.ExtractGeminiCandidateText(responseJson);
+            var payloadText = provider == AiProvider.Gemini
+                ? PhotoReviewService.ExtractGeminiCandidateText(responseJson)
+                : PhotoReviewService.ExtractOpenAiMessageText(responseJson);
             var payloadJson = payloadText is not null ? PhotoReviewService.ExtractJsonObjectSlice(payloadText) : null;
             if (payloadJson is not null)
             {
@@ -148,11 +180,11 @@ public sealed class BookComparisonService : IDisposable
         }
         catch (JsonException ex)
         {
-            AppDiagnostics.Warning("Gemini", "Ungültiges JSON in Vergleichs-Antwort", exception: ex);
+            AppDiagnostics.Warning(provider.DisplayName(), "Ungültiges JSON in Vergleichs-Antwort", exception: ex);
         }
 
-        AppDiagnostics.Warning("Gemini", $"Gemini lieferte keine vollständige Rangfolge für {photoCount} Varianten.");
-        throw new AiReviewException("Gemini hat keine vollständige Rangfolge geliefert. Bitte erneut vergleichen.");
+        AppDiagnostics.Warning(provider.DisplayName(), $"{provider.DisplayName()} lieferte keine vollständige Rangfolge für {photoCount} Varianten.");
+        throw new AiReviewException($"{provider.DisplayName()} hat keine vollständige Rangfolge geliefert. Bitte erneut vergleichen.");
     }
 
     private static bool IsValidBookVerdict(BookVerdict verdict, int photoCount)
@@ -174,58 +206,95 @@ public sealed class BookComparisonService : IDisposable
         return seen.Count == photoCount;
     }
 
-    private static object BuildRequestBody(string prompt, string base64)
+    private static object BuildRequestBody(AiProvider provider, string model, string prompt, string base64)
     {
-        var schema = new Dictionary<string, object>
+        if (provider == AiProvider.Gemini)
         {
-            ["type"] = "OBJECT",
-            ["properties"] = new Dictionary<string, object>
+            var schema = new Dictionary<string, object>
             {
-                ["ranking"] = new Dictionary<string, object>
+                ["type"] = "OBJECT",
+                ["properties"] = new Dictionary<string, object>
                 {
-                    ["type"] = "ARRAY",
-                    ["items"] = new Dictionary<string, object> { ["type"] = "INTEGER" }
+                    ["ranking"] = new Dictionary<string, object>
+                    {
+                        ["type"] = "ARRAY",
+                        ["items"] = new Dictionary<string, object> { ["type"] = "INTEGER" }
+                    },
+                    ["reason"] = new Dictionary<string, object> { ["type"] = "STRING" }
                 },
-                ["reason"] = new Dictionary<string, object> { ["type"] = "STRING" }
-            },
-            ["required"] = new[] { "ranking", "reason" }
-        };
+                ["required"] = new[] { "ranking", "reason" }
+            };
+
+            return new Dictionary<string, object>
+            {
+                ["systemInstruction"] = new Dictionary<string, object>
+                {
+                    ["parts"] = new object[]
+                    {
+                        new Dictionary<string, object> { ["text"] = prompt }
+                    }
+                },
+                ["contents"] = new object[]
+                {
+                    new Dictionary<string, object>
+                    {
+                        ["role"] = "user",
+                        ["parts"] = new object[]
+                        {
+                            new Dictionary<string, object>
+                            {
+                                ["inlineData"] = new Dictionary<string, object>
+                                {
+                                    ["mimeType"] = "image/jpeg",
+                                    ["data"] = base64
+                                }
+                            },
+                            new Dictionary<string, object>
+                            {
+                                ["text"] = "Vergleiche diese Varianten."
+                            }
+                        }
+                    }
+                },
+                ["generationConfig"] = new Dictionary<string, object>
+                {
+                    ["responseMimeType"] = "application/json",
+                    ["responseSchema"] = schema
+                }
+            };
+        }
 
         return new Dictionary<string, object>
         {
-            ["systemInstruction"] = new Dictionary<string, object>
-            {
-                ["parts"] = new object[]
-                {
-                    new Dictionary<string, object> { ["text"] = prompt }
-                }
-            },
-            ["contents"] = new object[]
+            ["model"] = model,
+            ["max_tokens"] = 900,
+            ["messages"] = new object[]
             {
                 new Dictionary<string, object>
                 {
+                    ["role"] = "system",
+                    ["content"] = prompt
+                },
+                new Dictionary<string, object>
+                {
                     ["role"] = "user",
-                    ["parts"] = new object[]
+                    ["content"] = new object[]
                     {
                         new Dictionary<string, object>
                         {
-                            ["inlineData"] = new Dictionary<string, object>
+                            ["type"] = "image_url",
+                            ["image_url"] = new Dictionary<string, object>
                             {
-                                ["mimeType"] = "image/jpeg",
-                                ["data"] = base64
+                                ["url"] = $"data:image/jpeg;base64,{base64}"
                             }
                         },
                         new Dictionary<string, object>
                         {
+                            ["type"] = "text",
                             ["text"] = "Vergleiche diese Varianten."
                         }
                     }
                 }
-            },
-            ["generationConfig"] = new Dictionary<string, object>
-            {
-                ["responseMimeType"] = "application/json",
-                ["responseSchema"] = schema
             }
         };
     }

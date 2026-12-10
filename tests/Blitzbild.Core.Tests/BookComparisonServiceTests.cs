@@ -69,5 +69,19 @@ public sealed class BookComparisonServiceTests
             {"candidates":[{"content":{"parts":[{"text":"{\"ranking\":[1,1,2],\"reason\":\"Ungültig.\"}"}]}}]}
             """;
         Assert.Throws<AiReviewException>(() => BookComparisonService.ParseVerdict(duplicateRanking, AiProvider.Gemini, 3));
+
+        const string ollamaComparisonJson = """
+            {
+              "choices": [
+                {
+                  "message": {
+                    "content": "<think>Vergleiche 1, 2 und 3...</think>{\"ranking\":[3,1,2],\"reason\":\"Variante 3 trifft den Ausdruck am besten. Variante 1 wirkt etwas unruhig.\"}"
+                  }
+                }
+              ]
+            }
+            """;
+        var v2 = BookComparisonService.ParseVerdict(ollamaComparisonJson, AiProvider.Ollama, 3);
+        Assert.Equal([3, 1, 2], v2.Ranking);
     }
 }

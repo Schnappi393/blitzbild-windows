@@ -3,7 +3,7 @@
         xmlns:ctrl="using:Blitzbild.App.Controls"
         xmlns:views="using:Blitzbild.App.Views"
         x:Class="Blitzbild.App.Views.VariantComparisonWindow"
-        Title="Variantenvergleich · Gemini"
+        Title="Variantenvergleich · KI"
         Width="580"
         SizeToContent="Height"
         CanResize="False"
@@ -21,6 +21,40 @@
                  TextTrimming="CharacterEllipsis"
                  VerticalAlignment="Center" />
     </Grid>
+
+    <!-- Provider Switcher -->
+    <Border CornerRadius="6"
+            Padding="3"
+            Background="{DynamicResource AppCardBrush}"
+            BorderBrush="{DynamicResource AppSubtleBorderBrush}"
+            BorderThickness="1">
+      <Grid ColumnDefinitions="*,*,*" ColumnSpacing="4">
+        <Button x:Name="BtnCompareGemini"
+                Grid.Column="0"
+                Classes="win11-tool"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Center"
+                Content="Gemini (Cloud)"
+                Tag="Gemini"
+                Click="ProviderTab_Click" />
+        <Button x:Name="BtnCompareOllama"
+                Grid.Column="1"
+                Classes="win11-tool"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Center"
+                Content="Ollama (Lokal)"
+                Tag="Ollama"
+                Click="ProviderTab_Click" />
+        <Button x:Name="BtnCompareLmStudio"
+                Grid.Column="2"
+                Classes="win11-tool"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Center"
+                Content="LM Studio (Lokal)"
+                Tag="LmStudio"
+                Click="ProviderTab_Click" />
+      </Grid>
+    </Border>
 
     <TextBox x:Name="GoalBox"
              Watermark="Buchziel festlegen (z. B. Welche Stimmung soll das Buch tragen?)"

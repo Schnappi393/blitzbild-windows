@@ -126,7 +126,7 @@
                       Padding="9,4"
                       MinHeight="26"
                       Command="{Binding SetSortByRankCommand}"
-                      ToolTip.Tip="Nach Gemini-Bewertung sortieren (K)">
+                      ToolTip.Tip="Nach KI-Bewertung sortieren (K)">
                 <TextBlock Text="KI-Ranking ↓" FontSize="11" />
               </Button>
             </StackPanel>
@@ -137,20 +137,55 @@
                       Spacing="2"
                       VerticalAlignment="Center">
             <Button Classes="win11-tool"
-                    Classes.active="{Binding IsGeminiActive}"
+                    Classes.active="{Binding IsAnyAiModeActive}"
                     IsEnabled="{Binding CanStartAnalysis}"
-                    Command="{Binding BeginGeminiReviewCommand}"
-                    ToolTip.Tip="Mit Google Gemini bewerten (Strg+1)">
+                    ToolTip.Tip="KI-Bewertung wählen · Lokal (ONNX / Ollama / LM Studio) oder Google Gemini">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <ic:SymbolIcon Symbol="Sparkle"
                                FontSize="14"
                                Foreground="{DynamicResource AppAccentBrush}" />
-                <TextBlock Text="Gemini" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding AiMenuButtonLabel}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <ic:SymbolIcon Symbol="ChevronDown" FontSize="11" Foreground="{DynamicResource AppMutedTextBrush}" />
               </StackPanel>
+              <Button.Flyout>
+                <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                  <MenuItem Header="Lokale ONNX-Analyse (Laptop / CPU) · Strg+2"
+                            Command="{Binding ActivateLocalVisionCommand}">
+                    <MenuItem.Icon>
+                      <ic:SymbolIcon Symbol="Laptop" FontSize="15" />
+                    </MenuItem.Icon>
+                  </MenuItem>
+                  <MenuItem Header="Lokales Ollama (PC / GPU) · Strg+3"
+                            Command="{Binding BeginOllamaReviewCommand}">
+                    <MenuItem.Icon>
+                      <ic:SymbolIcon Symbol="Desktop" FontSize="15" />
+                    </MenuItem.Icon>
+                  </MenuItem>
+                  <MenuItem Header="Lokales LM Studio (PC / GPU) · Strg+4"
+                            Command="{Binding BeginLmStudioReviewCommand}">
+                    <MenuItem.Icon>
+                      <ic:SymbolIcon Symbol="Server" FontSize="15" />
+                    </MenuItem.Icon>
+                  </MenuItem>
+                  <Separator />
+                  <MenuItem Header="Google Gemini (Cloud) · Strg+1"
+                            Command="{Binding BeginGeminiReviewCommand}">
+                    <MenuItem.Icon>
+                      <ic:SymbolIcon Symbol="Cloud" FontSize="15" />
+                    </MenuItem.Icon>
+                  </MenuItem>
+                  <Separator />
+                  <MenuItem Header="Ohne KI sichten · Strg+0"
+                            IsEnabled="{Binding IsAnyAiModeActive}"
+                            Command="{Binding SetManualModeCommand}" />
+                  <MenuItem Header="KI- &amp; Server-Einstellungen … · Strg+,"
+                            Command="{Binding OpenSettingsCommand}" />
+                </MenuFlyout>
+              </Button.Flyout>
             </Button>
 
             <Button Classes="win11-subtle"
-                    IsVisible="{Binding IsGeminiActive}"
+                    IsVisible="{Binding IsAnyAiModeActive}"
                     IsEnabled="{Binding !IsAnalysisRunning}"
                     Command="{Binding SetManualModeCommand}"
                     Padding="6,5"
@@ -310,7 +345,7 @@
                   MinHeight="26"
                   IsEnabled="{Binding CanCompareVariants}"
                   Command="{Binding OpenVariantComparisonCommand}"
-                  ToolTip.Tip="Markierte Varianten mit Gemini vergleichen (C)">
+                  ToolTip.Tip="Markierte Varianten mit KI vergleichen (C)">
             <TextBlock Text="{Binding CompareVariantsLabel}" FontSize="11" VerticalAlignment="Center" />
           </Button>
         </StackPanel>
@@ -758,14 +793,24 @@
                                IsVisible="{Binding IsCursor}" />
                   </Panel>
 
-                  <TextBlock Grid.Column="2"
-                             Text="{Binding ScoreText}"
-                             IsVisible="{Binding HasVisibleScore}"
-                             FontFamily="Consolas, Cascadia Mono, monospace"
-                             FontSize="11"
-                             FontWeight="SemiBold"
-                             Foreground="{DynamicResource AppAccentBrush}"
-                             VerticalAlignment="Center" />
+                  <StackPanel Grid.Column="2"
+                              Orientation="Horizontal"
+                              Spacing="4"
+                              VerticalAlignment="Center">
+                    <ic:SymbolIcon Symbol="Warning"
+                                   FontSize="12"
+                                   Foreground="#FFE69F00"
+                                   IsVisible="{Binding HasTechnicalWarning}"
+                                   ToolTip.Tip="{Binding TechnicalTooltip}"
+                                   VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding ScoreText}"
+                               IsVisible="{Binding HasVisibleScore}"
+                               FontFamily="Consolas, Cascadia Mono, monospace"
+                               FontSize="11"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource AppAccentBrush}"
+                               VerticalAlignment="Center" />
+                  </StackPanel>
                 </Grid>
               </Grid>
             </DataTemplate>

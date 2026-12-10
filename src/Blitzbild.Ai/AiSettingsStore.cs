@@ -6,14 +6,18 @@ namespace Blitzbild.Ai;
 public sealed class AiSettings
 {
     public const string DefaultGeminiBaseUrl = "https://generativelanguage.googleapis.com";
+    public const string DefaultOllamaBaseUrl = "http://127.0.0.1:11434";
+    public const string DefaultLmStudioBaseUrl = "http://127.0.0.1:1234";
 
     public Dictionary<string, string> Models { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string> BaseUrls { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public AiProvider PreferredLlmProvider { get; set; } = AiProvider.Gemini;
 
     public string GetModel(AiProvider provider)
     {
         if (Models.TryGetValue(provider.DisplayName(), out var custom) &&
             !string.IsNullOrWhiteSpace(custom) &&
-            !AiProviderMetadata.IsRetiredLegacyModel(custom))
+            (provider != AiProvider.Gemini || !AiProviderMetadata.IsRetiredLegacyModel(custom)))
         {
             return custom.Trim();
         }
@@ -34,12 +38,49 @@ public sealed class AiSettings
         }
     }
 
-    public string GetBaseUrl(AiProvider provider) => DefaultGeminiBaseUrl;
+    public string GetBaseUrl(AiProvider provider)
+    {
+        if (provider == AiProvider.Gemini)
+        {
+            return DefaultGeminiBaseUrl;
+        }
+
+        if (BaseUrls.TryGetValue(provider.DisplayName(), out var custom) &&
+            !string.IsNullOrWhiteSpace(custom))
+        {
+            return custom.Trim().TrimEnd('/');
+        }
+
+        return provider.DefaultBaseUrl();
+    }
+
+    public void SetBaseUrl(AiProvider provider, string? baseUrl)
+    {
+        if (provider == AiProvider.Gemini)
+        {
+            return;
+        }
+
+        var trimmed = baseUrl?.Trim().TrimEnd('/') ?? string.Empty;
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            BaseUrls.Remove(provider.DisplayName());
+        }
+        else
+        {
+            BaseUrls[provider.DisplayName()] = trimmed;
+        }
+    }
 
     public string GetCompletionEndpoint(AiProvider provider, string? model = null)
     {
-        var resolvedModel = string.IsNullOrWhiteSpace(model) ? GetModel(provider) : model.Trim();
-        return $"{DefaultGeminiBaseUrl}/v1beta/models/{Uri.EscapeDataString(resolvedModel)}:generateContent";
+        if (provider == AiProvider.Gemini)
+        {
+            var resolvedModel = string.IsNullOrWhiteSpace(model) ? GetModel(provider) : model.Trim();
+            return $"{DefaultGeminiBaseUrl}/v1beta/models/{Uri.EscapeDataString(resolvedModel)}:generateContent";
+        }
+
+        return $"{GetBaseUrl(provider)}/v1/chat/completions";
     }
 }
 
@@ -74,6 +115,9 @@ public sealed class AiSettingsStore
             settings.Models = settings.Models is null
                 ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
                 : new Dictionary<string, string>(settings.Models, StringComparer.OrdinalIgnoreCase);
+            settings.BaseUrls = settings.BaseUrls is null
+                ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                : new Dictionary<string, string>(settings.BaseUrls, StringComparer.OrdinalIgnoreCase);
 
             var geminiKey = AiProvider.Gemini.DisplayName();
             if (settings.Models.TryGetValue(geminiKey, out var configured) &&
